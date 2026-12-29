@@ -1,0 +1,6 @@
+{
+  "name": "Vasanth Themes",
+  "description": "Create, preview, and apply custom Android themes with color palettes, dark mode, accent picker, typography pairings, matching wallpapers, and icon packs synced via Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

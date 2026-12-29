@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">Vasanth Themes</string>
+    <string name="firebase_firestore_db">(default)</string>
+    <string name="firebase_project_hint">700727133987</string>
+
+    <string name="tab_studio">Studio</string>
+    <string name="tab_palettes">Palettes</string>
+    <string name="tab_wallpapers">Wallpapers</string>
+    <string name="tab_apply">Apply</string>
+    <string name="tab_cloud">Cloud</string>
+
+    <string name="action_save_theme">Save Theme</string>
+    <string name="action_apply_wallpaper">Apply Wallpaper</string>
+    <string name="action_export_theme">Export Bundle</string>
+    <string name="action_pick_photo">Pick Photo</string>
+    <string name="action_sign_in_google">Sign in with Google</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="action_sync_now">Sync Now</string>
+
+    <string name="cd_app_logo">Vasanth Themes logo</string>
+    <string name="cd_wallpaper_preview">Wallpaper preview</string>
+    <string name="cd_toggle_dark_mode">Toggle dark mode preview</string>
+    <string name="cd_theme_swatch">Theme color swatch</string>
+    <string name="cd_delete_theme">Delete saved theme</string>
+    <string name="cd_edit_theme">Load theme into studio</string>
+    <string name="cd_share_theme">Share theme configuration</string>
+    <string name="cd_close_sheet">Close</string>
+</resources>

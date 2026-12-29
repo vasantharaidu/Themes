@@ -1,0 +1,126 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isHexColor(value) {
+      return value is string && value.size() == 7 && value.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSavedTheme(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        isHexColor(data.seedHex) &&
+        (!('secondaryHex' in data) || data.secondaryHex == null || isHexColor(data.secondaryHex)) &&
+        (!('tertiaryHex' in data) || data.tertiaryHex == null || isHexColor(data.tertiaryHex)) &&
+        data.harmonyMode in ['TONAL_SPOT', 'VIBRANT', 'ANALOGOUS', 'TRIADIC', 'MONOCHROME', 'EXPRESSIVE'] &&
+        data.darkModeOption in ['SYSTEM', 'LIGHT', 'DARK'] &&
+        data.amoledBlack is bool &&
+        data.contrastLevel is number && data.contrastLevel >= 0.0 && data.contrastLevel <= 1.0 &&
+        data.fontPairingId is string && data.fontPairingId.size() >= 1 && data.fontPairingId.size() <= 40 &&
+        data.fontScale is number && data.fontScale >= 0.88 && data.fontScale <= 1.15 &&
+        data.iconPackStyle in ['TINTED_GLASS', 'MONOCHROME', 'DUO_TONE', 'OUTLINED_WIRE', 'VIVID_GLYPH'] &&
+        data.iconShape in ['SQUIRCLE', 'ROUNDED_SQUARE', 'CIRCLE', 'PEBBLE'] &&
+        data.wallpaperId is string && data.wallpaperId.size() >= 1 && data.wallpaperId.size() <= 64 &&
+        (!('proceduralStyle' in data) || data.proceduralStyle == null || data.proceduralStyle in ['SILK_MESH', 'SOLAR_ARCH', 'PRISM_WAVE', 'DUOTONE_ORB']) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.userId == userId &&
+        data.activeThemeId is string && data.activeThemeId.size() >= 1 && data.activeThemeId.size() <= 100 &&
+        data.preferredDarkMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
+        data.amoledEnabled is bool &&
+        data.preferredDeviceBrand is string && data.preferredDeviceBrand.size() >= 1 && data.preferredDeviceBrand.size() <= 40 &&
+        data.fontScale is number && data.fontScale >= 0.88 && data.fontScale <= 1.15 &&
+        data.autoExtractOnPick is bool &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/themes/{themeId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(themeId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(themeId) &&
+        incoming().keys().hasAll([
+          'userId', 'name', 'seedHex', 'harmonyMode', 'darkModeOption',
+          'amoledBlack', 'contrastLevel', 'fontPairingId', 'fontScale',
+          'iconPackStyle', 'iconShape', 'wallpaperId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'name', 'seedHex', 'secondaryHex', 'tertiaryHex',
+          'harmonyMode', 'darkModeOption', 'amoledBlack', 'contrastLevel',
+          'fontPairingId', 'fontScale', 'iconPackStyle', 'iconShape',
+          'wallpaperId', 'proceduralStyle', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidSavedTheme(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(themeId) &&
+        isValidSavedTheme(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'seedHex', 'secondaryHex', 'tertiaryHex',
+          'harmonyMode', 'darkModeOption', 'amoledBlack', 'contrastLevel',
+          'fontPairingId', 'fontScale', 'iconPackStyle', 'iconShape',
+          'wallpaperId', 'proceduralStyle', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(themeId);
+    }
+
+    match /users/{userId}/preferences/{docId} {
+      allow get: if isOwner(userId) && docId == 'settings';
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        docId == 'settings' &&
+        incoming().keys().hasAll([
+          'userId', 'activeThemeId', 'preferredDarkMode', 'amoledEnabled',
+          'preferredDeviceBrand', 'fontScale', 'autoExtractOnPick', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'activeThemeId', 'preferredDarkMode', 'amoledEnabled',
+          'preferredDeviceBrand', 'fontScale', 'autoExtractOnPick', 'updatedAt'
+        ]) &&
+        isValidPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        docId == 'settings' &&
+        isValidPreferences(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeThemeId', 'preferredDarkMode', 'amoledEnabled',
+          'preferredDeviceBrand', 'fontScale', 'autoExtractOnPick', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && docId == 'settings';
+    }
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "SavedTheme": {
+      "title": "SavedTheme",
+      "description": "A user-authored Android theme configuration synced to Firebase Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "name": {
+          "type": "string",
+          "description": "User-assigned theme name (1-60 chars)."
+        },
+        "seedHex": {
+          "type": "string",
+          "description": "Primary seed color in #RRGGBB hex format."
+        },
+        "secondaryHex": {
+          "type": "string",
+          "description": "Optional secondary override hex color."
+        },
+        "tertiaryHex": {
+          "type": "string",
+          "description": "Optional tertiary override hex color."
+        },
+        "harmonyMode": {
+          "type": "string",
+          "enum": ["TONAL_SPOT", "VIBRANT", "ANALOGOUS", "TRIADIC", "MONOCHROME", "EXPRESSIVE"],
+          "description": "Material You harmony algorithm."
+        },
+        "darkModeOption": {
+          "type": "string",
+          "enum": ["SYSTEM", "LIGHT", "DARK"],
+          "description": "Preferred dark mode setting."
+        },
+        "amoledBlack": {
+          "type": "boolean",
+          "description": "Whether pure OLED black backgrounds are enabled."
+        },
+        "contrastLevel": {
+          "type": "number",
+          "description": "Tonal contrast factor from 0.0 to 1.0."
+        },
+        "fontPairingId": {
+          "type": "string",
+          "description": "Selected bundled Google Font pairing ID."
+        },
+        "fontScale": {
+          "type": "number",
+          "description": "Typography scale multiplier between 0.88 and 1.15."
+        },
+        "iconPackStyle": {
+          "type": "string",
+          "enum": ["TINTED_GLASS", "MONOCHROME", "DUO_TONE", "OUTLINED_WIRE", "VIVID_GLYPH"],
+          "description": "Matching adaptive icon pack style."
+        },
+        "iconShape": {
+          "type": "string",
+          "enum": ["SQUIRCLE", "ROUNDED_SQUARE", "CIRCLE", "PEBBLE"],
+          "description": "Adaptive icon corner geometry."
+        },
+        "wallpaperId": {
+          "type": "string",
+          "description": "Linked studio wallpaper identifier."
+        },
+        "proceduralStyle": {
+          "type": "string",
+          "description": "Optional procedural wallpaper style name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "seedHex",
+        "harmonyMode",
+        "darkModeOption",
+        "amoledBlack",
+        "contrastLevel",
+        "fontPairingId",
+        "fontScale",
+        "iconPackStyle",
+        "iconShape",
+        "wallpaperId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Cross-device synced preferences for the authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "activeThemeId": {
+          "type": "string",
+          "description": "ID of the last active theme."
+        },
+        "preferredDarkMode": {
+          "type": "string",
+          "enum": ["SYSTEM", "LIGHT", "DARK"]
+        },
+        "amoledEnabled": {
+          "type": "boolean"
+        },
+        "preferredDeviceBrand": {
+          "type": "string",
+          "description": "Preferred OEM guide tab (pixel, samsung, oneplus_oppo, xiaomi, nothing, launcher)."
+        },
+        "fontScale": {
+          "type": "number"
+        },
+        "autoExtractOnPick": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "activeThemeId",
+        "preferredDarkMode",
+        "amoledEnabled",
+        "preferredDeviceBrand",
+        "fontScale",
+        "autoExtractOnPick",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/themes/{themeId}": {
+      "schema": { "$ref": "#/entities/SavedTheme" },
+      "description": "User-owned custom theme presets synced across devices."
+    },
+    "/users/{userId}/preferences/settings": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User-owned app & theme preferences document."
+    }
+  }
+}
