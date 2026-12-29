@@ -20,13 +20,7 @@ object FirebaseConfigStatus {
     const val DEBUG_SHA256 = "7D:88:C5:06:E7:C7:12:D1:3C:FD:7E:AF:94:E2:C6:A0:60:53:73:C5:2B:14:C1:01:EF:F0:9E:D5:F3:9B:DB:32"
 
     fun resolveWebClientId(context: Context): String? {
-        val resId = context.resources.getIdentifier(
-            "default_web_client_id",
-            "string",
-            context.packageName,
-        )
-        if (resId == 0) return null
-        return runCatching { context.getString(resId) }
+        return runCatching { context.getString(R.string.default_web_client_id) }
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
     }
