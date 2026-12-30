@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -53,10 +54,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.engine.LaunchableAppItem
+import com.example.engine.ShortcutIconPinner
 import com.example.model.DarkModeOption
 import com.example.model.IconPackStyle
 import com.example.model.IconShapeOption
@@ -97,10 +100,12 @@ fun StudioScreen(
     onPinAppShortcut: (LaunchableAppItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val theme = uiState.activeTheme
     var showColorPicker by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
+    var fontFilter by remember { mutableStateOf("All") }
 
     val quickSwatches = remember(uiState.extractedPalette) {
         val base = listOf(
@@ -587,8 +592,15 @@ fun StudioScreen(
             }
         }
 
-        // Unique Font Design Selector
+        // Unique Font Design Selector (Studio Google Fonts + Native Android System Fonts)
         item {
+            val filteredFonts = remember(fontFilter) {
+                when (fontFilter) {
+                    "System" -> FontPairingId.entries.filter { it.isSystemFont }
+                    "Studio" -> FontPairingId.entries.filter { !it.isSystemFont }
+                    else -> FontPairingId.entries
+                }
+            }
             Card(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -601,11 +613,27 @@ fun StudioScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     SectionHeader(
-                        title = "Unique Font Design",
-                        subtitle = "Bundled Google Fonts applied live across headers & widgets",
+                        title = "Fonts (System & Studio)",
+                        subtitle = "Choose your phone's native system font or a bundled Google Font pairing",
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf("All", "System", "Studio").forEach { filterOption ->
+                            FilterChip(
+                                selected = fontFilter == filterOption,
+                                onClick = { fontFilter = filterOption },
+                                label = { Text(filterOption, maxLines = 1) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("font_filter_${filterOption.lowercase()}"),
+                            )
+                        }
+                    }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(FontPairingId.entries) { pairing ->
+                        items(filteredFonts, key = { it.name }) { pairing ->
                             val selected = theme.fontPairingId == pairing.name
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
@@ -615,7 +643,7 @@ fun StudioScreen(
                                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                 ),
                                 modifier = Modifier
-                                    .width(172.dp)
+                                    .width(178.dp)
                                     .clip(RoundedCornerShape(18.dp))
                                     .clickable { onSelectFontPairing(pairing.name) }
                                     .testTag("font_card_${pairing.name.lowercase()}"),
@@ -624,10 +652,35 @@ fun StudioScreen(
                                     modifier = Modifier.padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Text(
-                                        text = "Aa 10:42",
-                                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = pairing.displayFamily),
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "Aa 10:42",
+                                            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = pairing.displayFamily),
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(99.dp),
+                                            color = if (pairing.isSystemFont) {
+                                                MaterialTheme.colorScheme.tertiaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.secondaryContainer
+                                            },
+                                        ) {
+                                            Text(
+                                                text = if (pairing.isSystemFont) "SYSTEM" else "STUDIO",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (pairing.isSystemFont) {
+                                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                                },
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
                                     Text(text = pairing.title, style = MaterialTheme.typography.titleSmall)
                                     Text(
                                         text = "${pairing.displayLabel} + ${pairing.bodyLabel}",
@@ -658,6 +711,17 @@ fun StudioScreen(
                             valueRange = 0.88f..1.15f,
                             modifier = Modifier.testTag("font_scale_slider"),
                         )
+                    }
+                    OutlinedButton(
+                        onClick = { ShortcutIconPinner.openDisplayThemeSettings(context) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_phone_font_settings_button"),
+                    ) {
+                        Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Open Phone System Font & Display Settings")
                     }
                 }
             }
