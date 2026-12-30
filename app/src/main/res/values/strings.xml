@@ -28,4 +28,5 @@
     <string name="cd_edit_theme">Load theme into studio</string>
     <string name="cd_share_theme">Share theme configuration</string>
     <string name="cd_close_sheet">Close</string>
+    <string name="cd_open_updates">In-app updates and animations</string>
 </resources>

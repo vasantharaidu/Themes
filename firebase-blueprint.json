@@ -67,7 +67,7 @@
         },
         "osDesignStyle": {
           "type": "string",
-          "enum": ["REALME_LIQUID_GLASS", "PIXEL_MATERIAL_YOU", "HYPEROS_DEPTH", "ONEUI_FROST", "NOTHING_GLYPH"],
+          "enum": ["REALME_LIQUID_GLASS", "PIXEL_MATERIAL_YOU", "HYPEROS_DEPTH", "ONEUI_FROST", "NOTHING_GLYPH", "MOTOROLA_HELLO_UI", "NOKIA_PURE_NORDIC"],
           "description": "OS-inspired aesthetic style preset."
         },
         "liquidGlassEnabled": {
@@ -166,7 +166,7 @@
         },
         "preferredDeviceBrand": {
           "type": "string",
-          "description": "Preferred OEM guide tab (realme, pixel, samsung, xiaomi, nothing, launcher)."
+          "description": "Preferred OEM guide tab (realme, pixel, samsung, xiaomi, nothing, motorola, nokia, launcher)."
         },
         "fontScale": {
           "type": "number"

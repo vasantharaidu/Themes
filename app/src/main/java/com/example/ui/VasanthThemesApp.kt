@@ -1,6 +1,8 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.outlined.Cloud
@@ -30,6 +33,8 @@ import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -67,6 +72,8 @@ import com.example.R
 import com.example.data.FirebaseAuthHelper
 import com.example.data.FirebaseConfigStatus
 import com.example.model.DarkModeOption
+import com.example.model.UpdateCheckState
+import com.example.ui.components.UpdateStudioDialog
 import com.example.ui.screens.ApplyScreen
 import com.example.ui.screens.CloudScreen
 import com.example.ui.screens.FingerprintStudioScreen
@@ -105,6 +112,13 @@ fun VasanthThemesApp(
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.STUDIO) }
     var showPalettesSubView by rememberSaveable { mutableStateOf(false) }
+    var showUpdatesDialog by rememberSaveable { mutableStateOf(false) }
+
+    val playUpdateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        viewModel.onPlayUpdateFlowResult(result.resultCode)
+    }
 
     DisposableEffect(uiState.firebaseInfo?.isConfigured) {
         val isConfigured = uiState.firebaseInfo?.isConfigured == true
@@ -165,6 +179,25 @@ fun VasanthThemesApp(
                             )
                         },
                         actions = {
+                            val hasPendingUpdate = uiState.updateCheckState is UpdateCheckState.UpdateAvailable ||
+                                uiState.updateCheckState is UpdateCheckState.DownloadedReady
+                            IconButton(
+                                onClick = { showUpdatesDialog = true },
+                                modifier = Modifier.testTag("topbar_updates_button"),
+                            ) {
+                                BadgedBox(
+                                    badge = {
+                                        if (hasPendingUpdate) {
+                                            Badge()
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SystemUpdate,
+                                        contentDescription = stringResource(R.string.cd_open_updates),
+                                    )
+                                }
+                            }
                             IconButton(
                                 onClick = {
                                     val next = if (active.darkModeOption == DarkModeOption.LIGHT) {
@@ -346,6 +379,7 @@ fun VasanthThemesApp(
                                     onExportBundle = viewModel::exportBundle,
                                     onLoadAppsForPinning = viewModel::loadLaunchableApps,
                                     onPinAppShortcut = viewModel::pinThemedShortcut,
+                                    onOpenUpdatesDialog = { showUpdatesDialog = true },
                                     onShowMessage = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
@@ -378,6 +412,24 @@ fun VasanthThemesApp(
                         }
                     }
                 }
+            }
+
+            if (showUpdatesDialog) {
+                UpdateStudioDialog(
+                    updatePrefs = uiState.updatePrefs,
+                    updateCheckState = uiState.updateCheckState,
+                    onCheckForUpdates = { viewModel.checkForAppUpdates(silent = false) },
+                    onPreviewAnimation = viewModel::previewUpdateAnimation,
+                    onStartPlayUpdate = { viewModel.launchPlayUpdateFlow(playUpdateLauncher) },
+                    onCompleteFlexibleUpdate = viewModel::completeFlexibleUpdate,
+                    onOpenPlayStore = viewModel::openPlayStoreListing,
+                    onSelectChannel = viewModel::setUpdateChannel,
+                    onSelectAnimationStyle = viewModel::setUpdateAnimationStyle,
+                    onToggleAutoCheck = viewModel::setAutoCheckUpdates,
+                    onToggleWifiOnly = viewModel::setWifiOnlyUpdates,
+                    onToggleAutoCatalog = viewModel::setAutoRefreshCatalog,
+                    onDismiss = { showUpdatesDialog = false },
+                )
             }
         }
     }

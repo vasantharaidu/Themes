@@ -45,7 +45,7 @@ service cloud.firestore {
         data.fontScale is number && data.fontScale >= 0.88 && data.fontScale <= 1.15 &&
         data.iconPackStyle in ['LIQUID_GLASS', 'TINTED_GLASS', 'MONOCHROME', 'DUO_TONE', 'OUTLINED_WIRE', 'VIVID_GLYPH'] &&
         data.iconShape in ['SQUIRCLE', 'ROUNDED_SQUARE', 'CIRCLE', 'PEBBLE'] &&
-        data.osDesignStyle in ['REALME_LIQUID_GLASS', 'PIXEL_MATERIAL_YOU', 'HYPEROS_DEPTH', 'ONEUI_FROST', 'NOTHING_GLYPH'] &&
+        data.osDesignStyle in ['REALME_LIQUID_GLASS', 'PIXEL_MATERIAL_YOU', 'HYPEROS_DEPTH', 'ONEUI_FROST', 'NOTHING_GLYPH', 'MOTOROLA_HELLO_UI', 'NOKIA_PURE_NORDIC'] &&
         data.liquidGlassEnabled is bool &&
         data.wallpaperId is string && data.wallpaperId.size() >= 1 && data.wallpaperId.size() <= 64 &&
         (!('proceduralStyle' in data) || data.proceduralStyle == null || data.proceduralStyle in ['SILK_MESH', 'SOLAR_ARCH', 'PRISM_WAVE', 'DUOTONE_ORB']) &&

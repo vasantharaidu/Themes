@@ -1,10 +1,13 @@
 package com.example.viewmodel
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,10 +18,12 @@ import com.example.data.LiveWallpaperPrefs
 import com.example.data.LocalThemeStore
 import com.example.engine.ColorEngine
 import com.example.engine.ExtractedWallpaperPalette
+import com.example.engine.InAppUpdateHelper
 import com.example.engine.LaunchableAppItem
 import com.example.engine.ShortcutIconPinner
 import com.example.engine.SoundEffectsEngine
 import com.example.engine.WallpaperApplier
+import com.example.model.AppUpdatePrefs
 import com.example.model.CuratedCatalog
 import com.example.model.CuratedPalette
 import com.example.model.DarkModeOption
@@ -32,11 +37,15 @@ import com.example.model.OsDesignStyle
 import com.example.model.ProceduralWallpaperStyle
 import com.example.model.ThemeConfig
 import com.example.model.ThemeFolders
+import com.example.model.UpdateAnimationStyle
+import com.example.model.UpdateChannelMode
+import com.example.model.UpdateCheckState
 import com.example.model.WallpaperAsset
 import com.example.model.WallpaperEffect
 import com.example.model.WallpaperTarget
 import com.example.ui.theme.parseHexColor
 import com.example.ui.theme.toHexString
+import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -44,6 +53,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -82,6 +92,8 @@ data class StudioUiState(
     val cloudError: String? = null,
     val firebaseInfo: FirebaseEnvironmentInfo? = null,
     val authUser: AuthAccountUi? = null,
+    val updatePrefs: AppUpdatePrefs = AppUpdatePrefs(),
+    val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
 ) {
     /** Unified saved themes vault prioritizing live Firestore records when signed in. */
     val allSavedThemes: List<ThemeConfig>
@@ -97,6 +109,7 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
     private val appContext = application.applicationContext
     private val localStore = LocalThemeStore(appContext)
     private val cloudRepo = CloudThemeRepository(appContext)
+    private val updateHelper = InAppUpdateHelper(appContext)
 
     private val _uiState = MutableStateFlow(
         StudioUiState(
@@ -110,8 +123,25 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
 
     private var cloudThemesJob: Job? = null
     private var cloudPrefsJob: Job? = null
+    private var updatePreviewJob: Job? = null
+    private var cachedAppUpdateInfo: AppUpdateInfo? = null
+    private var hasRunStartupUpdateCheck = false
 
     init {
+        updateHelper.registerInstallListener(
+            onProgress = { progress, msg ->
+                _uiState.update { it.copy(updateCheckState = UpdateCheckState.Downloading(progress, msg)) }
+            },
+            onDownloaded = {
+                _uiState.update {
+                    it.copy(updateCheckState = UpdateCheckState.DownloadedReady("Update downloaded! Restart to finish installing."))
+                }
+                _messages.tryEmit("Update downloaded — ready to restart & install")
+            },
+            onCanceledOrFailed = { errMsg ->
+                _uiState.update { it.copy(updateCheckState = UpdateCheckState.Error(errMsg)) }
+            },
+        )
         viewModelScope.launch {
             localStore.stateFlow.collect { local ->
                 LiveWallpaperPrefs.saveFromTheme(appContext, local.activeTheme)
@@ -125,7 +155,14 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
                         localPhotoGallery = local.localPhotoGallery,
                         preferredDeviceBrand = local.preferredDeviceBrand,
                         autoExtractOnPick = local.autoExtractOnPick,
+                        updatePrefs = local.updatePrefs,
                     )
+                }
+                if (!hasRunStartupUpdateCheck) {
+                    hasRunStartupUpdateCheck = true
+                    if (local.updatePrefs.autoCheckOnLaunch) {
+                        checkForAppUpdates(silent = true)
+                    }
                 }
             }
         }
@@ -722,10 +759,141 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun setUpdateChannel(mode: UpdateChannelMode) {
+        updateUpdatePrefs { it.copy(updateChannel = mode) }
+    }
+
+    fun setUpdateAnimationStyle(style: UpdateAnimationStyle) {
+        updateUpdatePrefs { it.copy(animationStyle = style) }
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        updateUpdatePrefs { it.copy(autoCheckOnLaunch = enabled) }
+    }
+
+    fun setWifiOnlyUpdates(enabled: Boolean) {
+        updateUpdatePrefs { it.copy(wifiOnlyDownload = enabled) }
+    }
+
+    fun setAutoRefreshCatalog(enabled: Boolean) {
+        updateUpdatePrefs { it.copy(autoRefreshCatalog = enabled) }
+    }
+
+    private fun updateUpdatePrefs(transform: (AppUpdatePrefs) -> AppUpdatePrefs) {
+        val next = transform(_uiState.value.updatePrefs)
+        _uiState.update { it.copy(updatePrefs = next) }
+        viewModelScope.launch {
+            localStore.saveUpdatePrefs(next)
+        }
+    }
+
+    fun checkForAppUpdates(silent: Boolean = false) {
+        updatePreviewJob?.cancel()
+        viewModelScope.launch {
+            if (!silent) {
+                _uiState.update {
+                    it.copy(updateCheckState = UpdateCheckState.Checking("Checking Google Play & Theme Studio..."))
+                }
+                delay(750)
+            }
+            val outcome = updateHelper.checkForUpdate(_uiState.value.updatePrefs.updateChannel)
+            cachedAppUpdateInfo = outcome.appUpdateInfo
+            val checkedAt = System.currentTimeMillis()
+            val updatedPrefs = _uiState.value.updatePrefs.copy(lastCheckedAtMillis = checkedAt)
+            localStore.saveUpdatePrefs(updatedPrefs)
+            _uiState.update {
+                it.copy(
+                    updatePrefs = updatedPrefs,
+                    updateCheckState = outcome.state,
+                )
+            }
+            if (!silent) {
+                when (val s = outcome.state) {
+                    is UpdateCheckState.UpdateAvailable -> _messages.tryEmit(s.message)
+                    is UpdateCheckState.DownloadedReady -> _messages.tryEmit(s.message)
+                    is UpdateCheckState.UpToDate -> _messages.tryEmit("Checked — ${s.versionLabel} active")
+                    is UpdateCheckState.Error -> _messages.tryEmit(s.message)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    fun previewUpdateAnimation() {
+        updatePreviewJob?.cancel()
+        updatePreviewJob = viewModelScope.launch {
+            val styleName = _uiState.value.updatePrefs.animationStyle.label
+            _uiState.update {
+                it.copy(updateCheckState = UpdateCheckState.Checking("Previewing $styleName check phase..."))
+            }
+            delay(850)
+            val steps = 20
+            for (i in 1..steps) {
+                val p = i / steps.toFloat()
+                val pct = (p * 100).toInt()
+                _uiState.update {
+                    it.copy(
+                        updateCheckState = UpdateCheckState.Downloading(
+                            progress = p,
+                            message = "$styleName animation preview ($pct%)",
+                        )
+                    )
+                }
+                delay(75)
+            }
+            _uiState.update {
+                it.copy(
+                    updateCheckState = UpdateCheckState.UpToDate(
+                        versionLabel = updateHelper.currentVersionLabel(),
+                        note = "$styleName animation preview complete · Studio ${updateHelper.currentVersionLabel()} ready.",
+                    )
+                )
+            }
+        }
+    }
+
+    fun launchPlayUpdateFlow(launcher: ActivityResultLauncher<IntentSenderRequest>) {
+        val info = cachedAppUpdateInfo
+        if (info == null) {
+            checkForAppUpdates(silent = false)
+            return
+        }
+        updateHelper.startUpdateFlow(
+            info = info,
+            channel = _uiState.value.updatePrefs.updateChannel,
+            launcher = launcher,
+        ).onFailure { err ->
+            _uiState.update {
+                it.copy(updateCheckState = UpdateCheckState.Error(err.localizedMessage ?: "Could not launch Google Play update flow."))
+            }
+        }
+    }
+
+    fun onPlayUpdateFlowResult(resultCode: Int) {
+        if (resultCode != Activity.RESULT_OK) {
+            _messages.tryEmit("In-app update canceled or deferred.")
+            checkForAppUpdates(silent = true)
+        }
+    }
+
+    fun completeFlexibleUpdate() {
+        updateHelper.completeFlexibleUpdate().onFailure { err ->
+            _messages.tryEmit(err.localizedMessage ?: "Could not finalize update.")
+        }
+    }
+
+    fun openPlayStoreListing() {
+        updateHelper.openPlayStoreListing().onFailure {
+            _messages.tryEmit("Google Play Store app not available on this device.")
+        }
+    }
+
     fun exportBundle(format: ExportFormat): String =
         ColorEngine.buildExportBundle(_uiState.value.activeTheme, format)
 
     override fun onCleared() {
+        updatePreviewJob?.cancel()
+        updateHelper.unregisterInstallListener()
         stopCloudListeners()
         super.onCleared()
     }

@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AppUpdatePrefs
 import com.example.model.DarkModeOption
 import com.example.model.HarmonyMode
 import com.example.model.IconPackStyle
@@ -16,6 +18,8 @@ import com.example.model.OsDesignStyle
 import com.example.model.ProceduralWallpaperStyle
 import com.example.model.ThemeConfig
 import com.example.model.ThemeFolders
+import com.example.model.UpdateAnimationStyle
+import com.example.model.UpdateChannelMode
 import com.example.model.WallpaperEffect
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -31,6 +35,7 @@ data class LocalPersistedState(
     val localPhotoGallery: List<String>,
     val preferredDeviceBrand: String,
     val autoExtractOnPick: Boolean,
+    val updatePrefs: AppUpdatePrefs = AppUpdatePrefs(),
 )
 
 class LocalThemeStore(private val context: Context) {
@@ -45,6 +50,12 @@ class LocalThemeStore(private val context: Context) {
         val DARK_MODE = stringPreferencesKey("dark_mode_option")
         val AMOLED = booleanPreferencesKey("amoled_black")
         val FONT_SCALE = floatPreferencesKey("font_scale")
+        val UPDATE_CHANNEL = stringPreferencesKey("update_channel_mode")
+        val UPDATE_ANIM_STYLE = stringPreferencesKey("update_anim_style")
+        val UPDATE_AUTO_CHECK = booleanPreferencesKey("update_auto_check")
+        val UPDATE_WIFI_ONLY = booleanPreferencesKey("update_wifi_only")
+        val UPDATE_AUTO_CATALOG = booleanPreferencesKey("update_auto_catalog")
+        val UPDATE_LAST_CHECKED = longPreferencesKey("update_last_checked_ms")
     }
 
     val stateFlow: Flow<LocalPersistedState> = context.vasanthDataStore.data.map { prefs ->
@@ -66,6 +77,14 @@ class LocalThemeStore(private val context: Context) {
             localPhotoGallery = photos,
             preferredDeviceBrand = prefs[Keys.DEVICE_BRAND] ?: "realme",
             autoExtractOnPick = prefs[Keys.AUTO_EXTRACT] ?: true,
+            updatePrefs = AppUpdatePrefs(
+                updateChannel = UpdateChannelMode.fromName(prefs[Keys.UPDATE_CHANNEL]),
+                animationStyle = UpdateAnimationStyle.fromName(prefs[Keys.UPDATE_ANIM_STYLE]),
+                autoCheckOnLaunch = prefs[Keys.UPDATE_AUTO_CHECK] ?: true,
+                wifiOnlyDownload = prefs[Keys.UPDATE_WIFI_ONLY] ?: true,
+                autoRefreshCatalog = prefs[Keys.UPDATE_AUTO_CATALOG] ?: true,
+                lastCheckedAtMillis = prefs[Keys.UPDATE_LAST_CHECKED] ?: 0L,
+            ),
         )
     }
 
@@ -107,6 +126,17 @@ class LocalThemeStore(private val context: Context) {
         context.vasanthDataStore.edit { prefs ->
             prefs[Keys.DEVICE_BRAND] = deviceBrand
             prefs[Keys.AUTO_EXTRACT] = autoExtract
+        }
+    }
+
+    suspend fun saveUpdatePrefs(updatePrefs: AppUpdatePrefs) {
+        context.vasanthDataStore.edit { prefs ->
+            prefs[Keys.UPDATE_CHANNEL] = updatePrefs.updateChannel.name
+            prefs[Keys.UPDATE_ANIM_STYLE] = updatePrefs.animationStyle.name
+            prefs[Keys.UPDATE_AUTO_CHECK] = updatePrefs.autoCheckOnLaunch
+            prefs[Keys.UPDATE_WIFI_ONLY] = updatePrefs.wifiOnlyDownload
+            prefs[Keys.UPDATE_AUTO_CATALOG] = updatePrefs.autoRefreshCatalog
+            prefs[Keys.UPDATE_LAST_CHECKED] = updatePrefs.lastCheckedAtMillis
         }
     }
 

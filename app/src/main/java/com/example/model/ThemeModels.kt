@@ -123,6 +123,28 @@ enum class OsDesignStyle(
         fontPairingId = "MONO_SPACE",
         suggestedSeedHex = "#D94343",
         suggestedEffect = WallpaperEffect.MATRIX_DOTS,
+    ),
+    MOTOROLA_HELLO_UI(
+        label = "Motorola Hello UI",
+        badge = "Moto Hello UI · MyUX",
+        description = "Edge-lit cobalt glow, clean Moto pill widgets & rounded pebble icons",
+        liquidGlass = true,
+        iconStyle = IconPackStyle.DUO_TONE,
+        iconShape = IconShapeOption.PEBBLE,
+        fontPairingId = "SPACE_OUTFIT",
+        suggestedSeedHex = "#0077FF",
+        suggestedEffect = WallpaperEffect.AURORA_GLOW,
+    ),
+    NOKIA_PURE_NORDIC(
+        label = "Nokia Pure Nordic",
+        badge = "Nokia Pure · Heritage",
+        description = "Signature Nordic cyan, clean crisp tiles & distraction-free pure font",
+        liquidGlass = false,
+        iconStyle = IconPackStyle.VIVID_GLYPH,
+        iconShape = IconShapeOption.ROUNDED_SQUARE,
+        fontPairingId = "SYSTEM_DEFAULT",
+        suggestedSeedHex = "#0091EA",
+        suggestedEffect = WallpaperEffect.STARDUST_PARALLAX,
     );
 
     companion object {
@@ -332,3 +354,44 @@ data class DeviceGuide(
     val iconFontSteps: List<String>,
     val tips: String,
 )
+
+enum class UpdateChannelMode(val label: String, val subtitle: String) {
+    FLEXIBLE("Flexible", "Download updates in the background while keeping your studio open"),
+    IMMEDIATE("Immediate", "Full-screen priority install as soon as a release is published");
+
+    companion object {
+        fun fromName(raw: String?): UpdateChannelMode =
+            entries.firstOrNull { it.name == raw } ?: FLEXIBLE
+    }
+}
+
+enum class UpdateAnimationStyle(val label: String, val subtitle: String) {
+    LIQUID_PULSE("Liquid Pulse", "Realme-style rising liquid glass wave & specular glow"),
+    ORBITAL_SYNC("Orbital Sync", "Dual rotating plasma rings with orbiting starlight"),
+    QUANTUM_WAVE("Quantum Wave", "Harmonic multi-band energy wave progress"),
+    NORDIC_MINIMAL("Nordic Minimal", "Crisp Nokia/Moto geometric arc & burst checkmark");
+
+    companion object {
+        fun fromName(raw: String?): UpdateAnimationStyle =
+            entries.firstOrNull { it.name == raw } ?: LIQUID_PULSE
+    }
+}
+
+data class AppUpdatePrefs(
+    val updateChannel: UpdateChannelMode = UpdateChannelMode.FLEXIBLE,
+    val animationStyle: UpdateAnimationStyle = UpdateAnimationStyle.LIQUID_PULSE,
+    val autoCheckOnLaunch: Boolean = true,
+    val wifiOnlyDownload: Boolean = true,
+    val autoRefreshCatalog: Boolean = true,
+    val lastCheckedAtMillis: Long = 0L,
+)
+
+sealed interface UpdateCheckState {
+    data object Idle : UpdateCheckState
+    data class Checking(val message: String = "Checking Google Play & Theme Studio...") : UpdateCheckState
+    data class Downloading(val progress: Float, val message: String) : UpdateCheckState
+    data class UpdateAvailable(val availableVersionCode: Int, val message: String) : UpdateCheckState
+    data class DownloadedReady(val message: String) : UpdateCheckState
+    data class UpToDate(val versionLabel: String, val note: String) : UpdateCheckState
+    data class Error(val message: String) : UpdateCheckState
+}

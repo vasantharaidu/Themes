@@ -104,10 +104,22 @@ test("Owner can create, list, update, and delete themes and photo URIs are block
       folder: "Sci-Fi",
       seedHex: "#E07A5F",
       amoledBlack: true,
+      osDesignStyle: "MOTOROLA_HELLO_UI",
       wallpaperEffect: "STARDUST_PARALLAX",
       fingerprintAnimId: "fp_042",
       updatedAt: new Date(Date.now() - 500),
     })
+  );
+
+  await assertSucceeds(
+    db.doc(`users/${ALICE_UID}/themes/vt_nokia`).set(
+      validThemePayload(ALICE_UID, {
+        name: "Nokia Pure Nordic",
+        osDesignStyle: "NOKIA_PURE_NORDIC",
+        fontPairingId: "SYSTEM_DEFAULT",
+        seedHex: "#0091EA",
+      })
+    )
   );
 
   // Reject storing local user photo URI in Firestore

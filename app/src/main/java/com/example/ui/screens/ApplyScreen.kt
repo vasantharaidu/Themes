@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -51,10 +52,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.engine.LaunchableAppItem
 import com.example.engine.ShortcutIconPinner
 import com.example.model.CuratedCatalog
 import com.example.model.ExportFormat
+import com.example.model.UpdateCheckState
 import com.example.model.WallpaperTarget
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShortcutPinDialog
@@ -68,6 +71,7 @@ fun ApplyScreen(
     onExportBundle: (ExportFormat) -> String,
     onLoadAppsForPinning: () -> Unit,
     onPinAppShortcut: (LaunchableAppItem) -> Unit,
+    onOpenUpdatesDialog: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -188,11 +192,63 @@ fun ApplyScreen(
             }
         }
 
+        // In-App Updates & Animations Card
+        item {
+            val updateStatusSummary = when (val s = uiState.updateCheckState) {
+                is UpdateCheckState.UpdateAvailable -> "New Play update ready (Build ${s.availableVersionCode})"
+                is UpdateCheckState.DownloadedReady -> "Downloaded — tap to restart & install"
+                is UpdateCheckState.UpToDate -> s.versionLabel
+                is UpdateCheckState.Checking -> "Checking releases..."
+                else -> "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+            }
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SectionHeader(
+                        title = "In-App Updates & Animations",
+                        subtitle = "Status: $updateStatusSummary · Animation: ${uiState.updatePrefs.animationStyle.label}",
+                        trailing = {
+                            Icon(
+                                imageVector = Icons.Filled.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                    )
+                    Text(
+                        text = "Configure Google Play Flexible or Immediate updates, auto-check preferences, and preview Liquid Pulse, Orbital Sync, Quantum Wave, or Nordic Minimal animations.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = onOpenUpdatesDialog,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("apply_tab_open_updates_button"),
+                    ) {
+                        Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Open Update Studio & Animations")
+                    }
+                }
+            }
+        }
+
         // Phone Brand Guide Picker
         item {
             SectionHeader(
                 title = "Choose Your Phone Model",
-                subtitle = "Realme UI, Pixel, Samsung, HyperOS, Nothing & custom launchers",
+                subtitle = "Realme UI, Pixel, Samsung, HyperOS, Nothing, Motorola, Nokia & custom launchers",
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 720.dp),
