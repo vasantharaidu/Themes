@@ -33,6 +33,7 @@ service cloud.firestore {
     function isValidSavedTheme(data, userId) {
       return data.userId == userId &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.folder is string && data.folder.size() >= 1 && data.folder.size() <= 32 &&
         isHexColor(data.seedHex) &&
         (!('secondaryHex' in data) || data.secondaryHex == null || isHexColor(data.secondaryHex)) &&
         (!('tertiaryHex' in data) || data.tertiaryHex == null || isHexColor(data.tertiaryHex)) &&
@@ -42,10 +43,18 @@ service cloud.firestore {
         data.contrastLevel is number && data.contrastLevel >= 0.0 && data.contrastLevel <= 1.0 &&
         data.fontPairingId is string && data.fontPairingId.size() >= 1 && data.fontPairingId.size() <= 40 &&
         data.fontScale is number && data.fontScale >= 0.88 && data.fontScale <= 1.15 &&
-        data.iconPackStyle in ['TINTED_GLASS', 'MONOCHROME', 'DUO_TONE', 'OUTLINED_WIRE', 'VIVID_GLYPH'] &&
+        data.iconPackStyle in ['LIQUID_GLASS', 'TINTED_GLASS', 'MONOCHROME', 'DUO_TONE', 'OUTLINED_WIRE', 'VIVID_GLYPH'] &&
         data.iconShape in ['SQUIRCLE', 'ROUNDED_SQUARE', 'CIRCLE', 'PEBBLE'] &&
+        data.osDesignStyle in ['REALME_LIQUID_GLASS', 'PIXEL_MATERIAL_YOU', 'HYPEROS_DEPTH', 'ONEUI_FROST', 'NOTHING_GLYPH'] &&
+        data.liquidGlassEnabled is bool &&
         data.wallpaperId is string && data.wallpaperId.size() >= 1 && data.wallpaperId.size() <= 64 &&
         (!('proceduralStyle' in data) || data.proceduralStyle == null || data.proceduralStyle in ['SILK_MESH', 'SOLAR_ARCH', 'PRISM_WAVE', 'DUOTONE_ORB']) &&
+        data.wallpaperEffect in ['NONE', 'LIQUID_GLASS_CAUSTICS', 'AURORA_GLOW', 'STARDUST_PARALLAX', 'BOKEH_LIGHTS', 'RAIN_GLASS', 'MATRIX_DOTS', 'RETRO_SCANLINES'] &&
+        data.effectIntensity is number && data.effectIntensity >= 0.0 && data.effectIntensity <= 1.0 &&
+        data.effectSpeed is number && data.effectSpeed >= 0.1 && data.effectSpeed <= 1.5 &&
+        data.wallpaperDim is number && data.wallpaperDim >= 0.0 && data.wallpaperDim <= 0.7 &&
+        data.fingerprintAnimId is string && data.fingerprintAnimId.size() >= 1 && data.fingerprintAnimId.size() <= 32 &&
+        data.fingerprintSoundEnabled is bool &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -68,15 +77,20 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
         isValidId(themeId) &&
         incoming().keys().hasAll([
-          'userId', 'name', 'seedHex', 'harmonyMode', 'darkModeOption',
+          'userId', 'name', 'folder', 'seedHex', 'harmonyMode', 'darkModeOption',
           'amoledBlack', 'contrastLevel', 'fontPairingId', 'fontScale',
-          'iconPackStyle', 'iconShape', 'wallpaperId', 'createdAt', 'updatedAt'
+          'iconPackStyle', 'iconShape', 'osDesignStyle', 'liquidGlassEnabled',
+          'wallpaperId', 'wallpaperEffect', 'effectIntensity', 'effectSpeed',
+          'wallpaperDim', 'fingerprintAnimId', 'fingerprintSoundEnabled',
+          'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'userId', 'name', 'seedHex', 'secondaryHex', 'tertiaryHex',
+          'userId', 'name', 'folder', 'seedHex', 'secondaryHex', 'tertiaryHex',
           'harmonyMode', 'darkModeOption', 'amoledBlack', 'contrastLevel',
           'fontPairingId', 'fontScale', 'iconPackStyle', 'iconShape',
-          'wallpaperId', 'proceduralStyle', 'createdAt', 'updatedAt'
+          'osDesignStyle', 'liquidGlassEnabled', 'wallpaperId', 'proceduralStyle',
+          'wallpaperEffect', 'effectIntensity', 'effectSpeed', 'wallpaperDim',
+          'fingerprintAnimId', 'fingerprintSoundEnabled', 'createdAt', 'updatedAt'
         ]) &&
         isValidSavedTheme(incoming(), userId);
 
@@ -86,10 +100,12 @@ service cloud.firestore {
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'seedHex', 'secondaryHex', 'tertiaryHex',
+          'name', 'folder', 'seedHex', 'secondaryHex', 'tertiaryHex',
           'harmonyMode', 'darkModeOption', 'amoledBlack', 'contrastLevel',
           'fontPairingId', 'fontScale', 'iconPackStyle', 'iconShape',
-          'wallpaperId', 'proceduralStyle', 'updatedAt'
+          'osDesignStyle', 'liquidGlassEnabled', 'wallpaperId', 'proceduralStyle',
+          'wallpaperEffect', 'effectIntensity', 'effectSpeed', 'wallpaperDim',
+          'fingerprintAnimId', 'fingerprintSoundEnabled', 'updatedAt'
         ]);
 
       allow delete: if isOwner(userId) && isValidId(themeId);

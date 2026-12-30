@@ -12,16 +12,26 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.example.model.DarkModeOption
 import com.example.model.ExportFormat
+import com.example.model.ExternalThemePack
 import com.example.model.HarmonyMode
+import com.example.model.IconPackStyle
+import com.example.model.IconShapeOption
+import com.example.model.OsDesignStyle
 import com.example.model.ProceduralWallpaperStyle
 import com.example.model.ThemeConfig
+import com.example.model.WallpaperEffect
 import com.example.ui.theme.FontPairingId
 import com.example.ui.theme.accessibleOnColor
 import com.example.ui.theme.colorFromHsl
 import com.example.ui.theme.parseHexColor
+import com.example.ui.theme.parseHexColorOrNull
 import com.example.ui.theme.toHexString
 import com.example.ui.theme.toHsl
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -512,30 +522,31 @@ object ColorEngine {
                 </resources>
             """.trimIndent()
 
-            ExportFormat.JSON_TOKENS -> """
-                {
-                  "name": "${theme.name}",
-                  "harmony": "${theme.harmonyMode.name}",
-                  "fontPairing": "${font.displayLabel} + ${font.bodyLabel}",
-                  "iconPack": "${theme.iconPackStyle.label}",
-                  "iconShape": "${theme.iconShape.label}",
-                  "amoledBlack": ${theme.amoledBlack},
-                  "dark": {
-                    "primary": "${dark.primary.toHexString()}",
-                    "secondary": "${dark.secondary.toHexString()}",
-                    "tertiary": "${dark.tertiary.toHexString()}",
-                    "background": "${dark.background.toHexString()}",
-                    "surfaceContainer": "${dark.surfaceContainer.toHexString()}"
-                  },
-                  "light": {
-                    "primary": "${light.primary.toHexString()}",
-                    "secondary": "${light.secondary.toHexString()}",
-                    "tertiary": "${light.tertiary.toHexString()}",
-                    "background": "${light.background.toHexString()}",
-                    "surfaceContainer": "${light.surfaceContainer.toHexString()}"
-                  }
-                }
-            """.trimIndent()
+            ExportFormat.JSON_TOKENS -> JSONObject().apply {
+                put("packName", "${theme.name} Pack")
+                put("author", "Vasanth Themes Studio")
+                put("themes", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("name", theme.name)
+                        put("folder", theme.folder)
+                        put("seedHex", theme.seedHex)
+                        if (theme.secondaryHex != null) put("secondaryHex", theme.secondaryHex)
+                        if (theme.tertiaryHex != null) put("tertiaryHex", theme.tertiaryHex)
+                        put("harmonyMode", theme.harmonyMode.name)
+                        put("darkModeOption", theme.darkModeOption.name)
+                        put("amoledBlack", theme.amoledBlack)
+                        put("fontPairingId", theme.fontPairingId)
+                        put("iconPackStyle", theme.iconPackStyle.name)
+                        put("iconShape", theme.iconShape.name)
+                        put("osDesignStyle", theme.osDesignStyle.name)
+                        put("liquidGlassEnabled", theme.liquidGlassEnabled)
+                        put("wallpaperEffect", theme.wallpaperEffect.name)
+                        put("fingerprintAnimId", theme.fingerprintAnimId)
+                        put("darkPrimary", dark.primary.toHexString())
+                        put("lightPrimary", light.primary.toHexString())
+                    })
+                })
+            }.toString(2)
 
             ExportFormat.CSS_VARS -> """
                 /* Vasanth Themes — ${theme.name} */
@@ -559,5 +570,77 @@ object ColorEngine {
                 }
             """.trimIndent()
         }
+    }
+
+    /**
+     * Parses external JSON theme packs (either single theme JSON or { "packName": "...", "themes": [...] })
+     * with safe defaults so third-party or shared packs load reliably without crashes.
+     */
+    fun parseExternalThemePack(rawJson: String): Result<ExternalThemePack> = runCatching {
+        val trimmed = rawJson.trim()
+        require(trimmed.isNotEmpty()) { "Theme pack JSON is empty." }
+
+        val root = JSONObject(trimmed)
+        val packName = root.optString("packName")
+            .ifBlank { root.optString("name", "Imported Theme Pack") }
+            .take(50)
+        val author = root.optString("author", "External Creator").take(40)
+
+        val themeJsonList = mutableListOf<JSONObject>()
+        val themesArray = root.optJSONArray("themes")
+        if (themesArray != null) {
+            for (i in 0 until themesArray.length()) {
+                themesArray.optJSONObject(i)?.let { themeJsonList.add(it) }
+            }
+        } else {
+            themeJsonList.add(root)
+        }
+        require(themeJsonList.isNotEmpty()) { "No themes found inside this pack." }
+
+        val parsedThemes = themeJsonList.mapIndexed { idx, obj ->
+            val rawSeed = obj.optString("seedHex")
+                .ifBlank { obj.optString("primary", "#2EB8FF") }
+            val seedColor = parseHexColorOrNull(rawSeed) ?: Color(0xFF2EB8FF)
+            val secondary = obj.optString("secondaryHex").takeIf { parseHexColorOrNull(it) != null }
+            val tertiary = obj.optString("tertiaryHex").takeIf { parseHexColorOrNull(it) != null }
+            val themeName = obj.optString("name", "$packName ${idx + 1}").take(48)
+
+            ThemeConfig(
+                id = "pack_${UUID.randomUUID().toString().replace("-", "").take(10)}",
+                name = themeName,
+                folder = obj.optString("folder", "Imported Packs").take(32).ifBlank { "Imported Packs" },
+                seedHex = seedColor.toHexString(),
+                secondaryHex = secondary,
+                tertiaryHex = tertiary,
+                harmonyMode = HarmonyMode.fromName(obj.optString("harmonyMode")),
+                darkModeOption = DarkModeOption.fromName(obj.optString("darkModeOption")),
+                amoledBlack = obj.optBoolean("amoledBlack", false),
+                contrastLevel = obj.optDouble("contrastLevel", 0.55).toFloat().coerceIn(0f, 1f),
+                fontPairingId = obj.optString("fontPairingId", "OUTFIT_PURE"),
+                fontScale = obj.optDouble("fontScale", 1.0).toFloat().coerceIn(0.88f, 1.15f),
+                iconPackStyle = IconPackStyle.fromName(obj.optString("iconPackStyle")),
+                iconShape = IconShapeOption.fromName(obj.optString("iconShape")),
+                osDesignStyle = OsDesignStyle.fromName(obj.optString("osDesignStyle")),
+                liquidGlassEnabled = obj.optBoolean("liquidGlassEnabled", true),
+                wallpaperId = obj.optString("wallpaperId", "wall_aurora"),
+                customWallpaperUri = null,
+                proceduralStyle = obj.optString("proceduralStyle").takeIf { it.isNotBlank() }?.let { raw ->
+                    ProceduralWallpaperStyle.entries.firstOrNull { it.name == raw }
+                },
+                wallpaperEffect = WallpaperEffect.fromName(obj.optString("wallpaperEffect")),
+                effectIntensity = obj.optDouble("effectIntensity", 0.65).toFloat().coerceIn(0f, 1f),
+                effectSpeed = obj.optDouble("effectSpeed", 0.60).toFloat().coerceIn(0.1f, 1.5f),
+                wallpaperDim = obj.optDouble("wallpaperDim", 0.12).toFloat().coerceIn(0f, 0.7f),
+                fingerprintAnimId = obj.optString("fingerprintAnimId", "fp_001"),
+                fingerprintSoundEnabled = obj.optBoolean("fingerprintSoundEnabled", true),
+            )
+        }
+
+        ExternalThemePack(
+            packId = "ext_${UUID.randomUUID().toString().replace("-", "").take(8)}",
+            packName = packName,
+            author = author,
+            themes = parsedThemes,
+        )
     }
 }

@@ -4,10 +4,12 @@ import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,34 +29,26 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.BatteryChargingFull
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,30 +56,27 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.engine.LiveWallpaperRenderer
 import com.example.model.CuratedCatalog
 import com.example.model.IconPackStyle
 import com.example.model.IconShapeOption
 import com.example.model.ThemeConfig
-import com.example.ui.theme.colorFromHsl
-import com.example.ui.theme.contrastRatio
-import com.example.ui.theme.parseHexColor
-import com.example.ui.theme.parseHexColorOrNull
-import com.example.ui.theme.toHexString
-import com.example.ui.theme.toHsl
+import com.example.model.WallpaperEffect
+import kotlinx.coroutines.isActive
 
 fun iconShapeFor(option: IconShapeOption): Shape = when (option) {
     IconShapeOption.SQUIRCLE -> RoundedCornerShape(percent = 30)
@@ -134,8 +125,72 @@ fun SectionHeader(
 }
 
 /**
- * Interactive Phone Home-Screen Preview displaying live wallpaper,
- * matching Material You widgets, dynamic font pairing, and adaptive icon pack.
+ * Interactive animated overlay rendering the exact LiveWallpaperRenderer effects
+ * (Liquid Glass, Aurora, Stardust, Bokeh, Rain, Dot Matrix, Prism) plus touch ripples.
+ */
+@Composable
+fun LiveWallpaperEffectOverlay(
+    theme: ThemeConfig,
+    enableTouchRipple: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    var timeSec by remember { mutableFloatStateOf(0f) }
+    var touchX by remember { mutableFloatStateOf(-1f) }
+    var touchY by remember { mutableFloatStateOf(-1f) }
+    var touchStartSec by remember { mutableFloatStateOf(-99f) }
+
+    val shouldAnimate = theme.wallpaperEffect != WallpaperEffect.NONE || enableTouchRipple
+    if (shouldAnimate && !LocalInspectionMode.current) {
+        LaunchedEffect(theme.wallpaperEffect, enableTouchRipple) {
+            val startNanos = System.nanoTime()
+            while (isActive) {
+                withFrameNanos { frameNanos ->
+                    timeSec = (frameNanos - startNanos) / 1_000_000_000f
+                }
+            }
+        }
+    }
+
+    val gestureMod = if (enableTouchRipple) {
+        Modifier.pointerInput(Unit) {
+            detectTapGestures { offset ->
+                touchX = offset.x
+                touchY = offset.y
+                touchStartSec = timeSec
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    Canvas(modifier = modifier.then(gestureMod)) {
+        drawIntoCanvas { canvas ->
+            LiveWallpaperRenderer.drawFrame(
+                canvas = canvas.nativeCanvas,
+                width = size.width.toInt(),
+                height = size.height.toInt(),
+                baseBitmap = null,
+                primary = cs.primary,
+                secondary = cs.secondary,
+                tertiary = cs.tertiary,
+                effect = theme.wallpaperEffect,
+                intensity = theme.effectIntensity,
+                speed = theme.effectSpeed,
+                dimAmount = theme.wallpaperDim,
+                timeSec = timeSec,
+                touchX = touchX,
+                touchY = touchY,
+                touchAgeSec = (timeSec - touchStartSec).coerceAtLeast(0f),
+                drawBase = false,
+            )
+        }
+    }
+}
+
+/**
+ * Interactive Phone Home-Screen Preview displaying live wallpaper, Live FX overlay,
+ * Realme Liquid Glass frosted widgets, dynamic font pairing, and adaptive icon pack.
  */
 @Composable
 fun LivePhonePreview(
@@ -170,12 +225,16 @@ fun LivePhonePreview(
             .clip(RoundedCornerShape(30.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .border(
-                width = 4.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                width = if (theme.liquidGlassEnabled) 2.5.dp else 4.dp,
+                color = if (theme.liquidGlassEnabled) {
+                    Color.White.copy(alpha = 0.48f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                },
                 shape = RoundedCornerShape(30.dp),
             ),
     ) {
-        // Live Wallpaper Background
+        // Wallpaper Background
         when {
             proceduralBitmap != null && theme.proceduralStyle != null -> {
                 Image(
@@ -207,17 +266,24 @@ fun LivePhonePreview(
             }
         }
 
-        // Subtle scrim for crisp icon/clock legibility across light & dark wallpapers
+        // Animated Live Wallpaper Effect Layer
+        LiveWallpaperEffectOverlay(
+            theme = theme,
+            enableTouchRipple = false,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Subtle legibility scrim
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0f to Color.Black.copy(alpha = 0.36f),
-                            0.35f to Color.Black.copy(alpha = 0.14f),
-                            0.72f to Color.Black.copy(alpha = 0.25f),
-                            1f to Color.Black.copy(alpha = 0.62f),
+                            0f to Color.Black.copy(alpha = 0.34f),
+                            0.35f to Color.Black.copy(alpha = 0.12f),
+                            0.72f to Color.Black.copy(alpha = 0.24f),
+                            1f to Color.Black.copy(alpha = 0.60f),
                         )
                     )
                 ),
@@ -229,7 +295,7 @@ fun LivePhonePreview(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Status bar mock + punch hole
+            // Status bar mock
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -265,43 +331,50 @@ fun LivePhonePreview(
                 }
             }
 
-            // Live Clock + Date in Active Font Pairing
+            // Live Clock + Date + Widget Pill
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 6.dp),
                 horizontalAlignment = Alignment.Start,
             ) {
                 Text(
                     text = "TUE · DEC 29",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.86f),
+                    color = Color.White.copy(alpha = 0.88f),
                     letterSpacing = 1.2.sp,
                 )
                 Text(
                     text = "10:42",
                     style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = 46.sp,
-                        lineHeight = 46.sp,
+                        fontSize = 44.sp,
+                        lineHeight = 44.sp,
                     ),
                     color = Color.White,
                 )
-                Spacer(Modifier.height(8.dp))
-                // Mini Material You Music / Status Pill
+                Spacer(Modifier.height(6.dp))
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = surfaceColor.copy(alpha = 0.86f),
-                    tonalElevation = 4.dp,
+                    color = if (theme.liquidGlassEnabled) {
+                        Color.White.copy(alpha = 0.20f)
+                    } else {
+                        surfaceColor.copy(alpha = 0.86f)
+                    },
+                    border = if (theme.liquidGlassEnabled) {
+                        BorderStroke(1.dp, Color.White.copy(alpha = 0.48f))
+                    } else {
+                        null
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(22.dp)
                                 .clip(iconShape)
                                 .background(primaryColor),
                             contentAlignment = Alignment.Center,
@@ -310,30 +383,35 @@ fun LivePhonePreview(
                                 imageVector = Icons.Filled.WbSunny,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(13.dp),
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = theme.name,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = if (theme.liquidGlassEnabled) Color.White else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${theme.harmonyMode.label} · ${theme.seedHex}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = "${theme.osDesignStyle.label}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                color = if (theme.liquidGlassEnabled) {
+                                    Color.White.copy(alpha = 0.82f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
             }
 
-            // Adaptive Icon Pack Grid (2 rows x 4 cols)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Adaptive Icon Pack Grid
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 val topIcons = listOf(
                     Icons.Outlined.CalendarToday to "Cal",
                     Icons.Outlined.Explore to "Maps",
@@ -347,18 +425,18 @@ fun LivePhonePreview(
                     topIcons.forEach { (icon, label) ->
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             ThemedAppIcon(
                                 icon = icon,
                                 style = theme.iconPackStyle,
                                 shape = iconShape,
-                                size = 34.dp,
+                                size = 32.dp,
                             )
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.sp),
-                                color = Color.White.copy(alpha = 0.9f),
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 8.5.sp),
+                                color = Color.White.copy(alpha = 0.92f),
                             )
                         }
                     }
@@ -367,11 +445,20 @@ fun LivePhonePreview(
                 // Search Pill Bar
                 Surface(
                     shape = RoundedCornerShape(24.dp),
-                    color = surfaceColor.copy(alpha = 0.88f),
+                    color = if (theme.liquidGlassEnabled) {
+                        Color.White.copy(alpha = 0.22f)
+                    } else {
+                        surfaceColor.copy(alpha = 0.88f)
+                    },
+                    border = if (theme.liquidGlassEnabled) {
+                        BorderStroke(1.dp, Color.White.copy(alpha = 0.42f))
+                    } else {
+                        null
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -382,13 +469,17 @@ fun LivePhonePreview(
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = null,
-                                tint = primaryColor,
-                                modifier = Modifier.size(13.dp),
+                                tint = if (theme.liquidGlassEnabled) Color.White else primaryColor,
+                                modifier = Modifier.size(12.dp),
                             )
                             Text(
                                 text = "Search phone",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.sp),
+                                color = if (theme.liquidGlassEnabled) {
+                                    Color.White.copy(alpha = 0.86f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                         }
                         Box(
@@ -415,7 +506,7 @@ fun LivePhonePreview(
                             icon = icon,
                             style = theme.iconPackStyle,
                             shape = iconShape,
-                            size = 34.dp,
+                            size = 32.dp,
                         )
                     }
                 }
@@ -434,6 +525,57 @@ fun ThemedAppIcon(
 ) {
     val cs = MaterialTheme.colorScheme
     when (style) {
+        IconPackStyle.LIQUID_GLASS -> {
+            Box(
+                modifier = modifier
+                    .size(size)
+                    .clip(shape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                cs.primary.copy(alpha = 0.72f),
+                                cs.primaryContainer.copy(alpha = 0.85f),
+                                cs.tertiary.copy(alpha = 0.74f),
+                            )
+                        )
+                    )
+                    .border(
+                        BorderStroke(
+                            width = 1.4.dp,
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.78f),
+                                    Color.White.copy(alpha = 0.16f),
+                                )
+                            ),
+                        ),
+                        shape = shape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Top specular glass highlight
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(size * 0.45f)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.36f),
+                                    Color.Transparent,
+                                )
+                            )
+                        ),
+                )
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(size * 0.52f),
+                )
+            }
+        }
         IconPackStyle.TINTED_GLASS -> {
             Box(
                 modifier = modifier
@@ -518,228 +660,6 @@ fun ThemedAppIcon(
                     tint = cs.onPrimary,
                     modifier = Modifier.size(size * 0.52f),
                 )
-            }
-        }
-    }
-}
-
-@Composable
-fun CustomAccentColorDialog(
-    initialHex: String,
-    onDismiss: () -> Unit,
-    onConfirm: (Color) -> Unit,
-) {
-    val startHsl = remember(initialHex) { parseHexColor(initialHex).toHsl() }
-    var hue by remember { mutableFloatStateOf(startHsl[0]) }
-    var saturation by remember { mutableFloatStateOf(startHsl[1].coerceAtLeast(0.35f)) }
-    var lightness by remember { mutableFloatStateOf(startHsl[2].coerceIn(0.28f, 0.72f)) }
-    var hexText by remember { mutableStateOf(colorFromHsl(hue, saturation, lightness).toHexString()) }
-
-    val selectedColor = remember(hue, saturation, lightness) {
-        colorFromHsl(hue, saturation, lightness)
-    }
-    val ratioOnDark = remember(selectedColor) { contrastRatio(selectedColor, Color(0xFF12151C)) }
-    val ratioOnLight = remember(selectedColor) { contrastRatio(selectedColor, Color.White) }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Custom Accent",
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.cd_close_sheet),
-                        )
-                    }
-                }
-
-                // Preview Swatch Banner
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(74.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(selectedColor)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = selectedColor.toHexString(),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = com.example.ui.theme.accessibleOnColor(selectedColor),
-                        )
-                        Text(
-                            text = String.format("Dark %.1f:1 · Light %.1f:1", ratioOnDark, ratioOnLight),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = com.example.ui.theme.accessibleOnColor(selectedColor).copy(alpha = 0.85f),
-                        )
-                    }
-                }
-
-                // Rainbow Hue Strip Indicator + Slider
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Hue (${hue.toInt()}°)", style = MaterialTheme.typography.labelMedium)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color(0xFFFF4D4D),
-                                        Color(0xFFFFD84D),
-                                        Color(0xFF4DFF88),
-                                        Color(0xFF4DE2FF),
-                                        Color(0xFF5D5FEF),
-                                        Color(0xFFFF4DC4),
-                                        Color(0xFFFF4D4D),
-                                    )
-                                )
-                            ),
-                    )
-                    Slider(
-                        value = hue,
-                        onValueChange = {
-                            hue = it
-                            hexText = colorFromHsl(hue, saturation, lightness).toHexString()
-                        },
-                        valueRange = 0f..360f,
-                        colors = SliderDefaults.colors(thumbColor = selectedColor, activeTrackColor = selectedColor),
-                        modifier = Modifier.testTag("accent_hue_slider"),
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Saturation (${(saturation * 100).toInt()}%)", style = MaterialTheme.typography.labelMedium)
-                    Slider(
-                        value = saturation,
-                        onValueChange = {
-                            saturation = it
-                            hexText = colorFromHsl(hue, saturation, lightness).toHexString()
-                        },
-                        valueRange = 0.05f..1f,
-                        modifier = Modifier.testTag("accent_saturation_slider"),
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Lightness (${(lightness * 100).toInt()}%)", style = MaterialTheme.typography.labelMedium)
-                    Slider(
-                        value = lightness,
-                        onValueChange = {
-                            lightness = it
-                            hexText = colorFromHsl(hue, saturation, lightness).toHexString()
-                        },
-                        valueRange = 0.18f..0.82f,
-                        modifier = Modifier.testTag("accent_lightness_slider"),
-                    )
-                }
-
-                OutlinedTextField(
-                    value = hexText,
-                    onValueChange = { raw ->
-                        hexText = raw.take(7)
-                        parseHexColorOrNull(raw)?.let { parsed ->
-                            val hsl = parsed.toHsl()
-                            hue = hsl[0]
-                            saturation = hsl[1]
-                            lightness = hsl[2]
-                        }
-                    },
-                    label = { Text("Hex Code") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("accent_hex_input"),
-                )
-
-                Button(
-                    onClick = { onConfirm(selectedColor) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("confirm_accent_button"),
-                ) {
-                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Use ${selectedColor.toHexString()}")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun SaveThemeDialog(
-    defaultName: String,
-    isSignedIn: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-) {
-    var name by remember { mutableStateOf(defaultName) }
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text("Save Theme", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    text = if (isSignedIn) {
-                        "Saves to your local vault and syncs immediately to Firebase Firestore."
-                    } else {
-                        "Saves locally on this device. Connect Firebase in the Cloud tab to sync across phones."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(48) },
-                    label = { Text("Theme name") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("save_theme_name_input"),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    androidx.compose.material3.TextButton(onClick = onDismiss) {
-                        Text("Cancel")
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = { onSave(name) },
-                        enabled = name.isNotBlank(),
-                        modifier = Modifier.testTag("confirm_save_theme_button"),
-                    ) {
-                        Icon(Icons.Outlined.BookmarkBorder, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Save")
-                    }
-                }
             }
         }
     }

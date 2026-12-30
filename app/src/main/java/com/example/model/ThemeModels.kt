@@ -33,6 +33,7 @@ enum class HarmonyMode(val label: String, val description: String) {
 }
 
 enum class IconPackStyle(val label: String, val description: String) {
+    LIQUID_GLASS("Liquid Glass", "Realme-style glossy translucent glass with specular rim"),
     TINTED_GLASS("Tinted Glass", "Translucent themed backing with crisp centered glyph"),
     MONOCHROME("Monochrome", "Android 13+ style unified minimal glyph icons"),
     DUO_TONE("Duo-Tone", "Layered primary & secondary accent geometry"),
@@ -41,7 +42,7 @@ enum class IconPackStyle(val label: String, val description: String) {
 
     companion object {
         fun fromName(raw: String?): IconPackStyle =
-            entries.firstOrNull { it.name == raw } ?: TINTED_GLASS
+            entries.firstOrNull { it.name == raw } ?: LIQUID_GLASS
     }
 }
 
@@ -57,10 +58,99 @@ enum class IconShapeOption(val label: String, val cornerFraction: Float) {
     }
 }
 
+enum class OsDesignStyle(
+    val label: String,
+    val badge: String,
+    val description: String,
+    val liquidGlass: Boolean,
+    val iconStyle: IconPackStyle,
+    val iconShape: IconShapeOption,
+    val fontPairingId: String,
+    val suggestedSeedHex: String,
+    val suggestedEffect: WallpaperEffect,
+) {
+    REALME_LIQUID_GLASS(
+        label = "Realme Liquid Glass",
+        badge = "ColorOS / Realme UI",
+        description = "Specular glass refraction, fluid caustics & glossy translucent icons",
+        liquidGlass = true,
+        iconStyle = IconPackStyle.LIQUID_GLASS,
+        iconShape = IconShapeOption.SQUIRCLE,
+        fontPairingId = "OUTFIT_PURE",
+        suggestedSeedHex = "#2EB8FF",
+        suggestedEffect = WallpaperEffect.LIQUID_GLASS_CAUSTICS,
+    ),
+    PIXEL_MATERIAL_YOU(
+        label = "Pixel Material You",
+        badge = "Stock Android",
+        description = "Dynamic pastel tonal surfaces & adaptive pill geometry",
+        liquidGlass = false,
+        iconStyle = IconPackStyle.MONOCHROME,
+        iconShape = IconShapeOption.CIRCLE,
+        fontPairingId = "SYNE_JAKARTA",
+        suggestedSeedHex = "#D96B43",
+        suggestedEffect = WallpaperEffect.AURORA_GLOW,
+    ),
+    HYPEROS_DEPTH(
+        label = "HyperOS Magazine",
+        badge = "Xiaomi HyperOS",
+        description = "Editorial lock-screen typography with layered bokeh depth",
+        liquidGlass = true,
+        iconStyle = IconPackStyle.TINTED_GLASS,
+        iconShape = IconShapeOption.ROUNDED_SQUARE,
+        fontPairingId = "PLAYFAIR_JAKARTA",
+        suggestedSeedHex = "#5D5FEF",
+        suggestedEffect = WallpaperEffect.BOKEH_LIGHTS,
+    ),
+    ONEUI_FROST(
+        label = "One UI Vivid Frost",
+        badge = "Samsung One UI",
+        description = "Rich squircle iconography, bold high-contrast tiles & frosted blur",
+        liquidGlass = true,
+        iconStyle = IconPackStyle.VIVID_GLYPH,
+        iconShape = IconShapeOption.SQUIRCLE,
+        fontPairingId = "SPACE_OUTFIT",
+        suggestedSeedHex = "#1EC8A5",
+        suggestedEffect = WallpaperEffect.STARDUST_PARALLAX,
+    ),
+    NOTHING_GLYPH(
+        label = "Nothing Dot Matrix",
+        badge = "Nothing OS",
+        description = "OLED monochrome precision, wireframe glyphs & technical mono font",
+        liquidGlass = false,
+        iconStyle = IconPackStyle.OUTLINED_WIRE,
+        iconShape = IconShapeOption.CIRCLE,
+        fontPairingId = "MONO_SPACE",
+        suggestedSeedHex = "#D94343",
+        suggestedEffect = WallpaperEffect.MATRIX_DOTS,
+    );
+
+    companion object {
+        fun fromName(raw: String?): OsDesignStyle =
+            entries.firstOrNull { it.name == raw } ?: REALME_LIQUID_GLASS
+    }
+}
+
+enum class WallpaperEffect(val label: String, val subtitle: String) {
+    NONE("Clean Original", "No overlay effect"),
+    LIQUID_GLASS_CAUSTICS("Liquid Glass", "Realme-style shimmering glass light waves"),
+    AURORA_GLOW("Aurora Silk", "Drifting atmospheric gradient ribbons"),
+    STARDUST_PARALLAX("Stardust Particles", "Floating luminous cosmic motes"),
+    BOKEH_LIGHTS("Cinema Bokeh", "Soft out-of-focus drifting light orbs"),
+    RAIN_GLASS("Rain on Glass", "Glistening rain droplets & vertical streaks"),
+    MATRIX_DOTS("Dot Matrix", "Pulsing minimal geometric grid"),
+    RETRO_SCANLINES("Prism Shimmer", "Subtle diagonal prism & holographic glow");
+
+    companion object {
+        fun fromName(raw: String?): WallpaperEffect =
+            entries.firstOrNull { it.name == raw } ?: LIQUID_GLASS_CAUSTICS
+    }
+}
+
 enum class ExportFormat(val label: String, val extension: String) {
     COMPOSE("Compose Kotlin", "kt"),
     ANDROID_XML("Android XML", "xml"),
-    JSON_TOKENS("JSON Tokens", "json"),
+    JSON_TOKENS("JSON Theme Pack", "json"),
     CSS_VARS("CSS Variables", "css"),
 }
 
@@ -77,28 +167,50 @@ enum class ProceduralWallpaperStyle(val label: String) {
     DUOTONE_ORB("Soft Orb"),
 }
 
+object ThemeFolders {
+    val defaultFolders = listOf(
+        "Nature",
+        "Movies",
+        "Sci-Fi",
+        "Liquid Glass",
+        "Minimal",
+        "Anime & Art",
+        "AMOLED",
+    )
+}
+
 data class ThemeConfig(
-    val id: String = "preset_terracotta",
-    val name: String = "Terracotta Dawn",
-    val seedHex: String = "#D96B43",
-    val secondaryHex: String? = "#8E6F52",
-    val tertiaryHex: String? = "#4C7D7A",
-    val harmonyMode: HarmonyMode = HarmonyMode.TONAL_SPOT,
+    val id: String = "preset_liquid_glass",
+    val name: String = "Liquid Prism",
+    val folder: String = "Liquid Glass",
+    val seedHex: String = "#2EB8FF",
+    val secondaryHex: String? = "#6C7DF7",
+    val tertiaryHex: String? = "#22D3B6",
+    val harmonyMode: HarmonyMode = HarmonyMode.VIBRANT,
     val darkModeOption: DarkModeOption = DarkModeOption.DARK,
     val amoledBlack: Boolean = false,
-    val contrastLevel: Float = 0.5f,
-    val fontPairingId: String = "SYNE_JAKARTA",
+    val contrastLevel: Float = 0.55f,
+    val fontPairingId: String = "OUTFIT_PURE",
     val fontScale: Float = 1.0f,
-    val iconPackStyle: IconPackStyle = IconPackStyle.TINTED_GLASS,
+    val iconPackStyle: IconPackStyle = IconPackStyle.LIQUID_GLASS,
     val iconShape: IconShapeOption = IconShapeOption.SQUIRCLE,
-    val wallpaperId: String = "wall_terracotta",
+    val osDesignStyle: OsDesignStyle = OsDesignStyle.REALME_LIQUID_GLASS,
+    val liquidGlassEnabled: Boolean = true,
+    val wallpaperId: String = "wall_aurora",
+    // Device-only photo URI — NEVER uploaded or stored in Firebase Firestore
     val customWallpaperUri: String? = null,
     val proceduralStyle: ProceduralWallpaperStyle? = null,
+    val wallpaperEffect: WallpaperEffect = WallpaperEffect.LIQUID_GLASS_CAUSTICS,
+    val effectIntensity: Float = 0.65f,
+    val effectSpeed: Float = 0.60f,
+    val wallpaperDim: Float = 0.12f,
+    val fingerprintAnimId: String = "fp_001",
+    val fingerprintSoundEnabled: Boolean = true,
 )
 
 /**
  * Firestore document model stored at /users/{userId}/themes/{themeId}.
- * Avoids `is`-prefixed Boolean fields and never writes `id` into document maps.
+ * Local user photos (customWallpaperUri) are intentionally excluded so photos are NEVER stored in the DB.
  */
 @Keep
 @IgnoreExtraProperties
@@ -106,7 +218,8 @@ data class SavedThemeDoc(
     @DocumentId val id: String = "",
     val userId: String = "",
     val name: String = "",
-    val seedHex: String = "#D96B43",
+    val folder: String = "Nature",
+    val seedHex: String = "#2EB8FF",
     val secondaryHex: String? = null,
     val tertiaryHex: String? = null,
     val harmonyMode: String = HarmonyMode.TONAL_SPOT.name,
@@ -115,16 +228,25 @@ data class SavedThemeDoc(
     val contrastLevel: Double = 0.5,
     val fontPairingId: String = "SYNE_JAKARTA",
     val fontScale: Double = 1.0,
-    val iconPackStyle: String = IconPackStyle.TINTED_GLASS.name,
+    val iconPackStyle: String = IconPackStyle.LIQUID_GLASS.name,
     val iconShape: String = IconShapeOption.SQUIRCLE.name,
-    val wallpaperId: String = "wall_terracotta",
+    val osDesignStyle: String = OsDesignStyle.REALME_LIQUID_GLASS.name,
+    val liquidGlassEnabled: Boolean = true,
+    val wallpaperId: String = "wall_aurora",
     val proceduralStyle: String? = null,
+    val wallpaperEffect: String = WallpaperEffect.LIQUID_GLASS_CAUSTICS.name,
+    val effectIntensity: Double = 0.65,
+    val effectSpeed: Double = 0.6,
+    val wallpaperDim: Double = 0.12,
+    val fingerprintAnimId: String = "fp_001",
+    val fingerprintSoundEnabled: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
     fun toThemeConfig(): ThemeConfig = ThemeConfig(
         id = id.ifBlank { "theme_${name.hashCode()}" },
         name = name.ifBlank { "Custom Theme" },
+        folder = folder.ifBlank { "Nature" },
         seedHex = seedHex,
         secondaryHex = secondaryHex,
         tertiaryHex = tertiaryHex,
@@ -136,10 +258,19 @@ data class SavedThemeDoc(
         fontScale = fontScale.toFloat().coerceIn(0.88f, 1.15f),
         iconPackStyle = IconPackStyle.fromName(iconPackStyle),
         iconShape = IconShapeOption.fromName(iconShape),
+        osDesignStyle = OsDesignStyle.fromName(osDesignStyle),
+        liquidGlassEnabled = liquidGlassEnabled,
         wallpaperId = wallpaperId,
+        customWallpaperUri = null,
         proceduralStyle = proceduralStyle?.let { raw ->
             ProceduralWallpaperStyle.entries.firstOrNull { it.name == raw }
         },
+        wallpaperEffect = WallpaperEffect.fromName(wallpaperEffect),
+        effectIntensity = effectIntensity.toFloat().coerceIn(0f, 1f),
+        effectSpeed = effectSpeed.toFloat().coerceIn(0.1f, 1.5f),
+        wallpaperDim = wallpaperDim.toFloat().coerceIn(0f, 0.7f),
+        fingerprintAnimId = fingerprintAnimId.ifBlank { "fp_001" },
+        fingerprintSoundEnabled = fingerprintSoundEnabled,
     )
 }
 
@@ -150,7 +281,7 @@ data class SavedThemeDoc(
 @IgnoreExtraProperties
 data class UserPreferencesDoc(
     val userId: String = "",
-    val activeThemeId: String = "preset_terracotta",
+    val activeThemeId: String = "preset_liquid_glass",
     val preferredDarkMode: String = DarkModeOption.DARK.name,
     val amoledEnabled: Boolean = false,
     val preferredDeviceBrand: String = "pixel",
@@ -159,10 +290,18 @@ data class UserPreferencesDoc(
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+data class ExternalThemePack(
+    val packId: String,
+    val packName: String,
+    val author: String,
+    val themes: List<ThemeConfig>,
+)
+
 data class CuratedPalette(
     val id: String,
     val name: String,
     val tag: String,
+    val folder: String,
     val seedHex: String,
     val secondaryHex: String,
     val tertiaryHex: String,
@@ -170,6 +309,8 @@ data class CuratedPalette(
     val wallpaperId: String,
     val iconPackStyle: IconPackStyle,
     val harmonyMode: HarmonyMode = HarmonyMode.TONAL_SPOT,
+    val wallpaperEffect: WallpaperEffect = WallpaperEffect.AURORA_GLOW,
+    val liquidGlass: Boolean = false,
     val suggestedDark: Boolean = true,
 )
 

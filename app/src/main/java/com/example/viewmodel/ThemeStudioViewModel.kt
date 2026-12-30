@@ -11,27 +11,38 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.CloudThemeRepository
 import com.example.data.FirebaseConfigStatus
 import com.example.data.FirebaseEnvironmentInfo
+import com.example.data.LiveWallpaperPrefs
 import com.example.data.LocalThemeStore
 import com.example.engine.ColorEngine
 import com.example.engine.ExtractedWallpaperPalette
+import com.example.engine.LaunchableAppItem
+import com.example.engine.ShortcutIconPinner
+import com.example.engine.SoundEffectsEngine
 import com.example.engine.WallpaperApplier
 import com.example.model.CuratedCatalog
 import com.example.model.CuratedPalette
 import com.example.model.DarkModeOption
 import com.example.model.ExportFormat
+import com.example.model.ExternalThemePack
+import com.example.model.FingerprintCatalog
 import com.example.model.HarmonyMode
 import com.example.model.IconPackStyle
 import com.example.model.IconShapeOption
+import com.example.model.OsDesignStyle
 import com.example.model.ProceduralWallpaperStyle
 import com.example.model.ThemeConfig
+import com.example.model.ThemeFolders
 import com.example.model.WallpaperAsset
+import com.example.model.WallpaperEffect
 import com.example.model.WallpaperTarget
+import com.example.ui.theme.parseHexColor
 import com.example.ui.theme.toHexString
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +53,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class AuthAccountUi(
@@ -54,9 +66,15 @@ data class StudioUiState(
     val activeTheme: ThemeConfig = ThemeConfig(),
     val localSavedThemes: List<ThemeConfig> = emptyList(),
     val cloudSavedThemes: List<ThemeConfig> = emptyList(),
+    val customFolders: List<String> = ThemeFolders.defaultFolders,
+    val selectedFolderFilter: String = "All",
+    val localPhotoGallery: List<String> = emptyList(),
+    val loadedExternalPacks: List<ExternalThemePack> = emptyList(),
+    val launchableApps: List<LaunchableAppItem> = emptyList(),
+    val isLoadingApps: Boolean = false,
     val extractedPalette: ExtractedWallpaperPalette? = null,
     val proceduralPreviewBitmap: Bitmap? = null,
-    val preferredDeviceBrand: String = "pixel",
+    val preferredDeviceBrand: String = "realme",
     val autoExtractOnPick: Boolean = true,
     val isExtractingColors: Boolean = false,
     val isApplyingWallpaper: Boolean = false,
@@ -87,7 +105,7 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
     )
     val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 6)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     private var cloudThemesJob: Job? = null
@@ -96,10 +114,15 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
     init {
         viewModelScope.launch {
             localStore.stateFlow.collect { local ->
+                LiveWallpaperPrefs.saveFromTheme(appContext, local.activeTheme)
+                val dynamicFolders = (ThemeFolders.defaultFolders + local.customFolders +
+                    local.savedThemes.map { it.folder }).filter { it.isNotBlank() }.distinct()
                 _uiState.update { current ->
                     current.copy(
                         activeTheme = local.activeTheme,
                         localSavedThemes = local.savedThemes,
+                        customFolders = dynamicFolders,
+                        localPhotoGallery = local.localPhotoGallery,
                         preferredDeviceBrand = local.preferredDeviceBrand,
                         autoExtractOnPick = local.autoExtractOnPick,
                     )
@@ -107,7 +130,6 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
             }
         }
         refreshFirebaseStatus()
-        // Initial wallpaper palette extraction on startup for live Material You preview
         extractColorsFromBundledWallpaper(CuratedCatalog.wallpapers.first(), applyImmediately = false)
     }
 
@@ -152,7 +174,15 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
                     _uiState.update { it.copy(cloudError = message) }
                 }
                 .collect { themes ->
-                    _uiState.update { it.copy(cloudSavedThemes = themes, cloudError = null) }
+                    _uiState.update { current ->
+                        val mergedFolders = (current.customFolders + themes.map { it.folder })
+                            .filter { it.isNotBlank() }.distinct()
+                        current.copy(
+                            cloudSavedThemes = themes,
+                            customFolders = mergedFolders,
+                            cloudError = null,
+                        )
+                    }
                 }
         }
         cloudPrefsJob = viewModelScope.launch {
@@ -197,6 +227,7 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
             current.copy(activeTheme = next)
         }
         updatedTheme?.let { next ->
+            LiveWallpaperPrefs.saveFromTheme(appContext, next)
             viewModelScope.launch {
                 localStore.saveActiveTheme(next)
             }
@@ -206,11 +237,43 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun applyOsDesignStyle(style: OsDesignStyle) {
+        updateActive { current ->
+            current.copy(
+                osDesignStyle = style,
+                liquidGlassEnabled = style.liquidGlass,
+                iconPackStyle = style.iconStyle,
+                iconShape = style.iconShape,
+                fontPairingId = style.fontPairingId,
+                seedHex = style.suggestedSeedHex,
+                secondaryHex = null,
+                tertiaryHex = null,
+                wallpaperEffect = style.suggestedEffect,
+                amoledBlack = style == OsDesignStyle.NOTHING_GLYPH,
+            )
+        }
+        _messages.tryEmit("Applied ${style.label} style")
+    }
+
+    fun setLiquidGlassEnabled(enabled: Boolean) {
+        updateActive { current ->
+            current.copy(
+                liquidGlassEnabled = enabled,
+                iconPackStyle = if (enabled && current.iconPackStyle == IconPackStyle.MONOCHROME) {
+                    IconPackStyle.LIQUID_GLASS
+                } else {
+                    current.iconPackStyle
+                },
+            )
+        }
+    }
+
     fun applyCuratedPalette(palette: CuratedPalette) {
         updateActive { current ->
             current.copy(
                 id = palette.id,
                 name = palette.name,
+                folder = palette.folder,
                 seedHex = palette.seedHex,
                 secondaryHex = palette.secondaryHex,
                 tertiaryHex = palette.tertiaryHex,
@@ -220,12 +283,14 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
                 customWallpaperUri = null,
                 proceduralStyle = null,
                 iconPackStyle = palette.iconPackStyle,
+                wallpaperEffect = palette.wallpaperEffect,
+                liquidGlassEnabled = palette.liquidGlass,
                 darkModeOption = if (palette.suggestedDark) DarkModeOption.DARK else DarkModeOption.LIGHT,
             )
         }
         val wallpaper = CuratedCatalog.wallpaperById(palette.wallpaperId)
         extractColorsFromBundledWallpaper(wallpaper, applyImmediately = false)
-        _messages.tryEmit("Applied ${palette.name} theme")
+        _messages.tryEmit("Applied ${palette.name} (${palette.folder})")
     }
 
     fun loadSavedTheme(theme: ThemeConfig) {
@@ -278,6 +343,41 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
         updateActive { it.copy(iconShape = shape) }
     }
 
+    fun setWallpaperEffect(effect: WallpaperEffect) {
+        updateActive { it.copy(wallpaperEffect = effect) }
+    }
+
+    fun setEffectIntensity(intensity: Float) {
+        updateActive { it.copy(effectIntensity = intensity.coerceIn(0f, 1f)) }
+    }
+
+    fun setEffectSpeed(speed: Float) {
+        updateActive { it.copy(effectSpeed = speed.coerceIn(0.15f, 1.5f)) }
+    }
+
+    fun setWallpaperDim(dim: Float) {
+        updateActive { it.copy(wallpaperDim = dim.coerceIn(0f, 0.7f)) }
+    }
+
+    fun selectFingerprintAnimation(animId: String, playSound: Boolean = true) {
+        val design = FingerprintCatalog.byId(animId)
+        updateActive { it.copy(fingerprintAnimId = design.id) }
+        if (playSound && _uiState.value.activeTheme.fingerprintSoundEnabled) {
+            SoundEffectsEngine.playBiometricSound(design)
+        }
+    }
+
+    fun playActiveFingerprintSound() {
+        val active = _uiState.value.activeTheme
+        if (!active.fingerprintSoundEnabled) return
+        val design = FingerprintCatalog.byId(active.fingerprintAnimId)
+        SoundEffectsEngine.playBiometricSound(design)
+    }
+
+    fun setFingerprintSoundEnabled(enabled: Boolean) {
+        updateActive { it.copy(fingerprintSoundEnabled = enabled) }
+    }
+
     fun setDeviceBrand(brandId: String) {
         _uiState.update { it.copy(preferredDeviceBrand = brandId) }
         viewModelScope.launch {
@@ -323,6 +423,7 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    /** Adds user-picked photo strictly to device-local DataStore & memory (NEVER stored in Firebase). */
     fun onCustomPhotoPicked(uri: Uri) {
         viewModelScope.launch {
             runCatching {
@@ -331,27 +432,54 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
             }
-            updateActive { current ->
-                current.copy(
-                    customWallpaperUri = uri.toString(),
-                    proceduralStyle = null,
-                )
+            val uriStr = uri.toString()
+            val updatedGallery = (listOf(uriStr) + _uiState.value.localPhotoGallery).distinct().take(24)
+            localStore.saveLocalPhotos(updatedGallery)
+            _uiState.update { it.copy(localPhotoGallery = updatedGallery) }
+            applyLocalPhotoUri(uri, autoApplyMessage = "Device photo added locally (not stored in cloud)")
+        }
+    }
+
+    fun selectLocalGalleryPhoto(uriString: String) {
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return
+        viewModelScope.launch {
+            applyLocalPhotoUri(uri, autoApplyMessage = "Loaded local device photo")
+        }
+    }
+
+    fun removeLocalGalleryPhoto(uriString: String) {
+        viewModelScope.launch {
+            val nextGallery = _uiState.value.localPhotoGallery.filterNot { it == uriString }
+            localStore.saveLocalPhotos(nextGallery)
+            _uiState.update { it.copy(localPhotoGallery = nextGallery) }
+            if (_uiState.value.activeTheme.customWallpaperUri == uriString) {
+                updateActive { it.copy(customWallpaperUri = null) }
             }
-            _uiState.update { it.copy(proceduralPreviewBitmap = null, isExtractingColors = true) }
-            val bitmap = WallpaperApplier.loadScaledBitmapFromUri(appContext, uri, maxDim = 512)
-            if (bitmap != null) {
-                val extracted = ColorEngine.extractPaletteFromBitmap(bitmap)
-                bitmap.recycle()
-                _uiState.update { it.copy(extractedPalette = extracted, isExtractingColors = false) }
-                if (_uiState.value.autoExtractOnPick) {
-                    applyExtractedPalette(extracted, "Material You palette extracted from photo")
-                } else {
-                    _messages.tryEmit("Photo loaded — tap Extract Colors to match theme")
-                }
+            _messages.tryEmit("Removed local photo from gallery")
+        }
+    }
+
+    private suspend fun applyLocalPhotoUri(uri: Uri, autoApplyMessage: String) {
+        updateActive { current ->
+            current.copy(
+                customWallpaperUri = uri.toString(),
+                proceduralStyle = null,
+            )
+        }
+        _uiState.update { it.copy(proceduralPreviewBitmap = null, isExtractingColors = true) }
+        val bitmap = WallpaperApplier.loadScaledBitmapFromUri(appContext, uri, maxDim = 512)
+        if (bitmap != null) {
+            val extracted = ColorEngine.extractPaletteFromBitmap(bitmap)
+            bitmap.recycle()
+            _uiState.update { it.copy(extractedPalette = extracted, isExtractingColors = false) }
+            if (_uiState.value.autoExtractOnPick) {
+                applyExtractedPalette(extracted, "Extracted palette from device photo")
             } else {
-                _uiState.update { it.copy(isExtractingColors = false) }
-                _messages.tryEmit("Could not read colors from the selected photo")
+                _messages.tryEmit(autoApplyMessage)
             }
+        } else {
+            _uiState.update { it.copy(isExtractingColors = false) }
+            _messages.tryEmit("Could not read colors from the selected photo")
         }
     }
 
@@ -385,9 +513,9 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
         val style = theme.proceduralStyle ?: return
         viewModelScope.launch {
             val scheme = ColorEngine.generateColorScheme(
-                seedColor = com.example.ui.theme.parseHexColor(theme.seedHex),
-                secondaryOverride = theme.secondaryHex?.let { com.example.ui.theme.parseHexColor(it) },
-                tertiaryOverride = theme.tertiaryHex?.let { com.example.ui.theme.parseHexColor(it) },
+                seedColor = parseHexColor(theme.seedHex),
+                secondaryOverride = theme.secondaryHex?.let { parseHexColor(it) },
+                tertiaryOverride = theme.tertiaryHex?.let { parseHexColor(it) },
                 harmonyMode = theme.harmonyMode,
                 isDark = theme.darkModeOption != DarkModeOption.LIGHT,
                 amoledBlack = theme.amoledBlack,
@@ -432,38 +560,63 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun saveCurrentTheme(customName: String) {
+    fun selectFolderFilter(folder: String) {
+        _uiState.update { it.copy(selectedFolderFilter = folder) }
+    }
+
+    fun createCustomFolder(folderName: String) {
+        val clean = folderName.trim().take(28)
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            val nextFolders = (_uiState.value.customFolders + clean).distinct()
+            localStore.saveCustomFolders(nextFolders)
+            _uiState.update { it.copy(customFolders = nextFolders) }
+            _messages.tryEmit("Created folder \"$clean\"")
+        }
+    }
+
+    fun saveCurrentTheme(customName: String, folder: String = _uiState.value.activeTheme.folder) {
         val trimmed = customName.trim().take(48)
         if (trimmed.isBlank()) {
             _messages.tryEmit("Please enter a theme name.")
             return
         }
+        val cleanFolder = folder.trim().take(32).ifBlank { "Nature" }
         val toSave = _uiState.value.activeTheme.copy(
             id = "vt_${UUID.randomUUID().toString().replace("-", "").take(12)}",
             name = trimmed,
+            folder = cleanFolder,
+            // Ensure device photo URI is never marked for cloud backup
         )
         viewModelScope.launch {
-            // 1. Always save locally for instant offline access
+            val nextFolders = (_uiState.value.customFolders + cleanFolder).distinct()
+            localStore.saveCustomFolders(nextFolders)
+
             val nextLocal = listOf(toSave) + _uiState.value.localSavedThemes.filterNot { it.id == toSave.id }
             localStore.saveThemesList(nextLocal)
             localStore.saveActiveTheme(toSave)
-            _uiState.update { it.copy(activeTheme = toSave, localSavedThemes = nextLocal) }
+            _uiState.update {
+                it.copy(
+                    activeTheme = toSave,
+                    localSavedThemes = nextLocal,
+                    customFolders = nextFolders,
+                )
+            }
 
-            // 2. Sync to Firestore if signed in to user's external Firebase project
             if (_uiState.value.authUser != null) {
                 _uiState.update { it.copy(isSyncingCloud = true) }
                 cloudRepo.saveTheme(toSave).fold(
                     onSuccess = {
-                        _messages.tryEmit("Saved \"$trimmed\" locally & synced to Firebase")
+                        _messages.tryEmit("Saved \"$trimmed\" in $cleanFolder & synced to Firebase")
                     },
                     onFailure = { err ->
                         _uiState.update { it.copy(cloudError = err.localizedMessage) }
-                        _messages.tryEmit("Saved locally. Cloud sync failed: ${err.localizedMessage}")
+                        _messages.tryEmit("Saved locally in $cleanFolder. Cloud sync failed: ${err.localizedMessage}")
                     },
                 )
                 _uiState.update { it.copy(isSyncingCloud = false) }
             } else {
-                _messages.tryEmit("Saved \"$trimmed\" to your local vault")
+                _messages.tryEmit("Saved \"$trimmed\" inside $cleanFolder folder")
             }
         }
     }
@@ -481,6 +634,55 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
             }
             _messages.tryEmit("Deleted \"${theme.name}\"")
         }
+    }
+
+    fun importExternalThemePack(rawJson: String, saveAllToVault: Boolean = true) {
+        ColorEngine.parseExternalThemePack(rawJson).fold(
+            onSuccess = { pack ->
+                _uiState.update {
+                    it.copy(loadedExternalPacks = listOf(pack) + it.loadedExternalPacks)
+                }
+                val first = pack.themes.first()
+                updateActive { first }
+
+                if (saveAllToVault) {
+                    viewModelScope.launch {
+                        val merged = (pack.themes + _uiState.value.localSavedThemes).distinctBy { it.id }
+                        localStore.saveThemesList(merged)
+                        val folders = (_uiState.value.customFolders + pack.themes.map { it.folder }).distinct()
+                        localStore.saveCustomFolders(folders)
+                        _uiState.update { it.copy(localSavedThemes = merged, customFolders = folders) }
+                    }
+                }
+                _messages.tryEmit("Loaded \"${pack.packName}\" (${pack.themes.size} theme(s))")
+            },
+            onFailure = { err ->
+                _messages.tryEmit(err.localizedMessage ?: "Invalid theme pack JSON")
+            },
+        )
+    }
+
+    fun loadLaunchableApps() {
+        if (_uiState.value.launchableApps.isNotEmpty() || _uiState.value.isLoadingApps) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingApps = true) }
+            val apps = withContext(Dispatchers.IO) {
+                ShortcutIconPinner.loadLaunchableApps(appContext)
+            }
+            _uiState.update { it.copy(launchableApps = apps, isLoadingApps = false) }
+        }
+    }
+
+    fun pinThemedShortcut(app: LaunchableAppItem) {
+        val result = ShortcutIconPinner.pinThemedAppShortcut(appContext, app, _uiState.value.activeTheme)
+        result.fold(
+            onSuccess = {
+                _messages.tryEmit("Requested home shortcut for ${app.label} — confirm in launcher popup")
+            },
+            onFailure = { err ->
+                _messages.tryEmit(err.localizedMessage ?: "Launcher could not pin shortcut")
+            },
+        )
     }
 
     fun syncLocalThemesToCloud() {

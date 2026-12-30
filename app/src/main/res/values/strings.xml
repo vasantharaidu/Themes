@@ -2,12 +2,15 @@
     <string name="app_name">Vasanth Themes</string>
     <string name="firebase_firestore_db">(default)</string>
     <string name="firebase_project_hint">700727133987</string>
+    <string name="live_wallpaper_label">Vasanth Live Theme</string>
+    <string name="live_wallpaper_description">Interactive live wallpaper with Liquid Glass, Aurora, Stardust, and Material You effects.</string>
 
     <string name="tab_studio">Studio</string>
     <string name="tab_palettes">Palettes</string>
-    <string name="tab_wallpapers">Wallpapers</string>
+    <string name="tab_wallpapers">Live FX</string>
+    <string name="tab_fingerprint">Biometric</string>
     <string name="tab_apply">Apply</string>
-    <string name="tab_cloud">Cloud</string>
+    <string name="tab_cloud">Vault</string>
 
     <string name="action_save_theme">Save Theme</string>
     <string name="action_apply_wallpaper">Apply Wallpaper</string>

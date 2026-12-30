@@ -20,10 +20,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PlayCircleFilled
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
@@ -48,10 +51,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.example.engine.LaunchableAppItem
+import com.example.engine.ShortcutIconPinner
 import com.example.model.CuratedCatalog
 import com.example.model.ExportFormat
 import com.example.model.WallpaperTarget
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.ShortcutPinDialog
 import com.example.viewmodel.StudioUiState
 
 @Composable
@@ -60,12 +66,15 @@ fun ApplyScreen(
     onSelectDeviceBrand: (String) -> Unit,
     onApplyWallpaper: (WallpaperTarget) -> Unit,
     onExportBundle: (ExportFormat) -> String,
+    onLoadAppsForPinning: () -> Unit,
+    onPinAppShortcut: (LaunchableAppItem) -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var selectedFormat by remember { mutableStateOf(ExportFormat.COMPOSE) }
+    var selectedFormat by remember { mutableStateOf(ExportFormat.JSON_TOKENS) }
+    var showPinDialog by remember { mutableStateOf(false) }
 
     val selectedGuide = remember(uiState.preferredDeviceBrand) {
         CuratedCatalog.deviceGuides.firstOrNull { it.id == uiState.preferredDeviceBrand }
@@ -81,7 +90,7 @@ fun ApplyScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Clear Compatibility Card (Honest Android System Capability Breakdown)
+        // Real Device Apply Hub (Honest Android System Capabilities)
         item {
             Card(
                 shape = RoundedCornerShape(24.dp),
@@ -104,27 +113,76 @@ fun ApplyScreen(
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         Text(
-                            text = "Universal Compatibility",
+                            text = "Apply Directly on Device",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                     Text(
-                        text = "Android lets apps apply wallpapers directly (which triggers Material You system accents automatically on Android 12+). Custom system-wide fonts and icon packs are applied through your phone's Theme engine or launcher below — no root required.",
+                        text = "What changes directly without root: (1) Real Live Wallpapers & Liquid Glass effects, (2) Static wallpapers triggering Material You system accents on Android 12+, and (3) Home-screen themed app icon shortcuts. System-wide OEM lockscreen fingerprint overlays & global default launcher icon overrides require your phone's built-in Themes app.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.92f),
                     )
+
                     Button(
-                        onClick = { onApplyWallpaper(WallpaperTarget.BOTH) },
-                        enabled = !uiState.isApplyingWallpaper,
+                        onClick = {
+                            ShortcutIconPinner.launchLiveWallpaperSetter(context).onFailure { err ->
+                                onShowMessage(err.localizedMessage ?: "Live wallpaper chooser unavailable")
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("apply_tab_set_wallpaper_button"),
+                            .testTag("apply_tab_live_wallpaper_button"),
                     ) {
-                        Icon(Icons.Filled.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.PlayCircleFilled, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(if (uiState.isApplyingWallpaper) "Applying..." else "Apply Wallpaper & Trigger Material You")
+                        Text("Set Real Live Wallpaper")
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { showPinDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("apply_tab_pin_icons_button"),
+                        ) {
+                            Icon(Icons.Filled.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Pin Home Icons", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { onApplyWallpaper(WallpaperTarget.BOTH) },
+                            enabled = !uiState.isApplyingWallpaper,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("apply_tab_set_wallpaper_button"),
+                        ) {
+                            Icon(Icons.Filled.Wallpaper, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(if (uiState.isApplyingWallpaper) "Applying..." else "Static Both", maxLines = 1)
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            ShortcutIconPinner.openDisplayThemeSettings(context).onFailure {
+                                onShowMessage("Open Android Settings → Wallpaper & style manually")
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("apply_tab_system_settings_button"),
+                    ) {
+                        Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Open Phone Display & Wallpaper Settings")
                     }
                 }
             }
@@ -134,7 +192,7 @@ fun ApplyScreen(
         item {
             SectionHeader(
                 title = "Choose Your Phone Model",
-                subtitle = "Step-by-step seamless setup tailored to your Android skin",
+                subtitle = "Realme UI, Pixel, Samsung, HyperOS, Nothing & custom launchers",
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 720.dp),
@@ -175,10 +233,7 @@ fun ApplyScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = selectedGuide.brand,
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
+                    Text(selectedGuide.brand, style = MaterialTheme.typography.headlineSmall)
                     Text(
                         text = "${selectedGuide.uiSkin} · ${selectedGuide.dynamicColorSupport}",
                         style = MaterialTheme.typography.labelMedium,
@@ -220,7 +275,7 @@ fun ApplyScreen(
             }
         }
 
-        // Export Theme Bundle Card
+        // Export Theme Bundle / Shareable Theme Pack Card
         item {
             Card(
                 shape = RoundedCornerShape(24.dp),
@@ -234,14 +289,10 @@ fun ApplyScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     SectionHeader(
-                        title = "Export Theme Bundle",
-                        subtitle = "Copy or share full light & dark color tokens for apps, ROMs, or launchers",
+                        title = "Export Theme Pack & Tokens",
+                        subtitle = "Share JSON Theme Packs that anyone can import in Vault, or copy Compose/XML/CSS",
                         trailing = {
-                            Icon(
-                                imageVector = Icons.Filled.Code,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
+                            Icon(Icons.Filled.Code, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         },
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,7 +316,7 @@ fun ApplyScreen(
                             .clip(RoundedCornerShape(16.dp))
                             .clickable {
                                 clipboard.setText(AnnotatedString(exportedText))
-                                onShowMessage("Copied ${selectedFormat.label} tokens")
+                                onShowMessage("Copied ${selectedFormat.label}")
                             },
                     ) {
                         Text(
@@ -317,5 +368,16 @@ fun ApplyScreen(
                 }
             }
         }
+    }
+
+    if (showPinDialog) {
+        ShortcutPinDialog(
+            theme = uiState.activeTheme,
+            apps = uiState.launchableApps,
+            isLoading = uiState.isLoadingApps,
+            onLoadApps = onLoadAppsForPinning,
+            onPinApp = onPinAppShortcut,
+            onDismiss = { showPinDialog = false },
+        )
     }
 }

@@ -24,6 +24,7 @@ import kotlinx.coroutines.tasks.await
 /**
  * Cloud Firestore repository for Vasanth Themes external Firebase project.
  * Scoped strictly to /users/{userId}/themes/{themeId} and /users/{userId}/preferences/settings.
+ * User photos (customWallpaperUri) are intentionally NEVER stored in Firestore.
  */
 class CloudThemeRepository(
     private val context: Context,
@@ -31,13 +32,7 @@ class CloudThemeRepository(
     private fun getDbOrNull(): FirebaseFirestore? {
         if (!FirebaseConfigStatus.inspect(context).isConfigured) return null
         val dbId = runCatching { context.getString(R.string.firebase_firestore_db) }.getOrDefault("(default)")
-        return runCatching {
-            if (dbId == "(default)") {
-                FirebaseFirestore.getInstance(dbId)
-            } else {
-                FirebaseFirestore.getInstance(dbId)
-            }
-        }.getOrNull()
+        return runCatching { FirebaseFirestore.getInstance(dbId) }.getOrNull()
     }
 
     private fun requireUserId(): String {
@@ -108,9 +103,10 @@ class CloudThemeRepository(
     suspend fun saveTheme(theme: ThemeConfig): Result<String> {
         var docPath = "users/unauthenticated/themes"
         return try {
-            val db = getDbOrNull() ?: error("Firebase is not configured yet. Add google-services.json into app/.")
+            val db = getDbOrNull() ?: error("Firebase is not configured yet.")
             val uid = requireUserId()
             val cleanName = theme.name.trim().take(60).ifBlank { "Custom Theme" }
+            val cleanFolder = theme.folder.trim().take(32).ifBlank { "Nature" }
             val safeDocId = theme.id
                 .replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
                 .take(100)
@@ -123,6 +119,7 @@ class CloudThemeRepository(
             if (existing.exists()) {
                 val updatePayload = mutableMapOf<String, Any?>(
                     "name" to cleanName,
+                    "folder" to cleanFolder,
                     "seedHex" to theme.seedHex,
                     "secondaryHex" to theme.secondaryHex,
                     "tertiaryHex" to theme.tertiaryHex,
@@ -134,8 +131,16 @@ class CloudThemeRepository(
                     "fontScale" to theme.fontScale.toDouble().coerceIn(0.88, 1.15),
                     "iconPackStyle" to theme.iconPackStyle.name,
                     "iconShape" to theme.iconShape.name,
+                    "osDesignStyle" to theme.osDesignStyle.name,
+                    "liquidGlassEnabled" to theme.liquidGlassEnabled,
                     "wallpaperId" to theme.wallpaperId,
                     "proceduralStyle" to theme.proceduralStyle?.name,
+                    "wallpaperEffect" to theme.wallpaperEffect.name,
+                    "effectIntensity" to theme.effectIntensity.toDouble().coerceIn(0.0, 1.0),
+                    "effectSpeed" to theme.effectSpeed.toDouble().coerceIn(0.1, 1.5),
+                    "wallpaperDim" to theme.wallpaperDim.toDouble().coerceIn(0.0, 0.7),
+                    "fingerprintAnimId" to theme.fingerprintAnimId.take(32),
+                    "fingerprintSoundEnabled" to theme.fingerprintSoundEnabled,
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ).filterValues { it != null }
                 docRef.update(updatePayload).await()
@@ -143,6 +148,7 @@ class CloudThemeRepository(
                 val createPayload = mutableMapOf<String, Any?>(
                     "userId" to uid,
                     "name" to cleanName,
+                    "folder" to cleanFolder,
                     "seedHex" to theme.seedHex,
                     "secondaryHex" to theme.secondaryHex,
                     "tertiaryHex" to theme.tertiaryHex,
@@ -154,8 +160,16 @@ class CloudThemeRepository(
                     "fontScale" to theme.fontScale.toDouble().coerceIn(0.88, 1.15),
                     "iconPackStyle" to theme.iconPackStyle.name,
                     "iconShape" to theme.iconShape.name,
+                    "osDesignStyle" to theme.osDesignStyle.name,
+                    "liquidGlassEnabled" to theme.liquidGlassEnabled,
                     "wallpaperId" to theme.wallpaperId,
                     "proceduralStyle" to theme.proceduralStyle?.name,
+                    "wallpaperEffect" to theme.wallpaperEffect.name,
+                    "effectIntensity" to theme.effectIntensity.toDouble().coerceIn(0.0, 1.0),
+                    "effectSpeed" to theme.effectSpeed.toDouble().coerceIn(0.1, 1.5),
+                    "wallpaperDim" to theme.wallpaperDim.toDouble().coerceIn(0.0, 0.7),
+                    "fingerprintAnimId" to theme.fingerprintAnimId.take(32),
+                    "fingerprintSoundEnabled" to theme.fingerprintSoundEnabled,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ).filterValues { it != null }
@@ -206,7 +220,7 @@ class CloudThemeRepository(
                 "activeThemeId" to activeTheme.id.take(100).ifBlank { "custom" },
                 "preferredDarkMode" to activeTheme.darkModeOption.name,
                 "amoledEnabled" to activeTheme.amoledBlack,
-                "preferredDeviceBrand" to preferredDeviceBrand.take(40).ifBlank { "pixel" },
+                "preferredDeviceBrand" to preferredDeviceBrand.take(40).ifBlank { "realme" },
                 "fontScale" to activeTheme.fontScale.toDouble().coerceIn(0.88, 1.15),
                 "autoExtractOnPick" to autoExtractOnPick,
                 "updatedAt" to FieldValue.serverTimestamp(),

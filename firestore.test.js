@@ -20,19 +20,28 @@ function validThemePayload(uid, overrides = {}) {
   const now = new Date(Date.now() - 2000);
   return {
     userId: uid,
-    name: "Terracotta Dawn",
-    seedHex: "#D96B43",
-    secondaryHex: "#9A7455",
-    tertiaryHex: "#4E7F7C",
-    harmonyMode: "TONAL_SPOT",
+    name: "Liquid Prism",
+    folder: "Liquid Glass",
+    seedHex: "#2EB8FF",
+    secondaryHex: "#6C7DF7",
+    tertiaryHex: "#22D3B6",
+    harmonyMode: "VIBRANT",
     darkModeOption: "DARK",
     amoledBlack: false,
-    contrastLevel: 0.5,
-    fontPairingId: "SYNE_JAKARTA",
+    contrastLevel: 0.55,
+    fontPairingId: "OUTFIT_PURE",
     fontScale: 1.0,
-    iconPackStyle: "TINTED_GLASS",
+    iconPackStyle: "LIQUID_GLASS",
     iconShape: "SQUIRCLE",
-    wallpaperId: "wall_terracotta",
+    osDesignStyle: "REALME_LIQUID_GLASS",
+    liquidGlassEnabled: true,
+    wallpaperId: "wall_aurora",
+    wallpaperEffect: "LIQUID_GLASS_CAUSTICS",
+    effectIntensity: 0.65,
+    effectSpeed: 0.6,
+    wallpaperDim: 0.12,
+    fingerprintAnimId: "fp_001",
+    fingerprintSoundEnabled: true,
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -45,7 +54,7 @@ function validPrefsPayload(uid, overrides = {}) {
     activeThemeId: "vt_theme_1",
     preferredDarkMode: "DARK",
     amoledEnabled: true,
-    preferredDeviceBrand: "pixel",
+    preferredDeviceBrand: "realme",
     fontScale: 1.0,
     autoExtractOnPick: true,
     updatedAt: new Date(Date.now() - 1000),
@@ -80,7 +89,7 @@ test("Unauthenticated user cannot read or write themes or preferences", async ()
   );
 });
 
-test("Owner can create, list, update, and delete themes with exact Kotlin payloads", async () => {
+test("Owner can create, list, update, and delete themes and photo URIs are blocked", async () => {
   const db = testEnv.authenticatedContext(ALICE_UID).firestore();
   const ref = db.doc(`users/${ALICE_UID}/themes/vt_001`);
 
@@ -91,10 +100,21 @@ test("Owner can create, list, update, and delete themes with exact Kotlin payloa
 
   await assertSucceeds(
     ref.update({
-      name: "Midnight Terracotta",
+      name: "Dune Sci-Fi",
+      folder: "Sci-Fi",
       seedHex: "#E07A5F",
       amoledBlack: true,
+      wallpaperEffect: "STARDUST_PARALLAX",
+      fingerprintAnimId: "fp_042",
       updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject storing local user photo URI in Firestore
+  await assertFails(
+    ref.update({
+      customWallpaperUri: "content://media/picker/0/com.android.providers.media.photopicker/media/123",
+      updatedAt: new Date(Date.now() - 400),
     })
   );
 

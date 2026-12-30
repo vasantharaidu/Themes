@@ -2,7 +2,7 @@
   "entities": {
     "SavedTheme": {
       "title": "SavedTheme",
-      "description": "A user-authored Android theme configuration synced to Firebase Firestore.",
+      "description": "A user-authored Android theme configuration synced to Firebase Firestore. User-selected local photos are never stored in Firestore.",
       "type": "object",
       "properties": {
         "userId": {
@@ -12,6 +12,10 @@
         "name": {
           "type": "string",
           "description": "User-assigned theme name (1-60 chars)."
+        },
+        "folder": {
+          "type": "string",
+          "description": "Folder category such as Nature, Movies, Sci-Fi, Liquid Glass, Minimal, or custom."
         },
         "seedHex": {
           "type": "string",
@@ -53,13 +57,22 @@
         },
         "iconPackStyle": {
           "type": "string",
-          "enum": ["TINTED_GLASS", "MONOCHROME", "DUO_TONE", "OUTLINED_WIRE", "VIVID_GLYPH"],
+          "enum": ["LIQUID_GLASS", "TINTED_GLASS", "MONOCHROME", "DUO_TONE", "OUTLINED_WIRE", "VIVID_GLYPH"],
           "description": "Matching adaptive icon pack style."
         },
         "iconShape": {
           "type": "string",
           "enum": ["SQUIRCLE", "ROUNDED_SQUARE", "CIRCLE", "PEBBLE"],
           "description": "Adaptive icon corner geometry."
+        },
+        "osDesignStyle": {
+          "type": "string",
+          "enum": ["REALME_LIQUID_GLASS", "PIXEL_MATERIAL_YOU", "HYPEROS_DEPTH", "ONEUI_FROST", "NOTHING_GLYPH"],
+          "description": "OS-inspired aesthetic style preset."
+        },
+        "liquidGlassEnabled": {
+          "type": "boolean",
+          "description": "Whether translucent Liquid Glass UI styling is enabled."
         },
         "wallpaperId": {
           "type": "string",
@@ -68,6 +81,31 @@
         "proceduralStyle": {
           "type": "string",
           "description": "Optional procedural wallpaper style name."
+        },
+        "wallpaperEffect": {
+          "type": "string",
+          "enum": ["NONE", "LIQUID_GLASS_CAUSTICS", "AURORA_GLOW", "STARDUST_PARALLAX", "BOKEH_LIGHTS", "RAIN_GLASS", "MATRIX_DOTS", "RETRO_SCANLINES"],
+          "description": "Animated live wallpaper overlay effect."
+        },
+        "effectIntensity": {
+          "type": "number",
+          "description": "Live wallpaper effect intensity from 0.0 to 1.0."
+        },
+        "effectSpeed": {
+          "type": "number",
+          "description": "Live wallpaper animation speed from 0.1 to 1.5."
+        },
+        "wallpaperDim": {
+          "type": "number",
+          "description": "Live wallpaper dimming factor from 0.0 to 0.7."
+        },
+        "fingerprintAnimId": {
+          "type": "string",
+          "description": "Selected biometric animation identifier (fp_001 - fp_108)."
+        },
+        "fingerprintSoundEnabled": {
+          "type": "boolean",
+          "description": "Whether synthesized biometric sound effects are enabled."
         },
         "createdAt": {
           "type": "string",
@@ -83,6 +121,7 @@
       "required": [
         "userId",
         "name",
+        "folder",
         "seedHex",
         "harmonyMode",
         "darkModeOption",
@@ -92,7 +131,15 @@
         "fontScale",
         "iconPackStyle",
         "iconShape",
+        "osDesignStyle",
+        "liquidGlassEnabled",
         "wallpaperId",
+        "wallpaperEffect",
+        "effectIntensity",
+        "effectSpeed",
+        "wallpaperDim",
+        "fingerprintAnimId",
+        "fingerprintSoundEnabled",
         "createdAt",
         "updatedAt"
       ]
@@ -119,7 +166,7 @@
         },
         "preferredDeviceBrand": {
           "type": "string",
-          "description": "Preferred OEM guide tab (pixel, samsung, oneplus_oppo, xiaomi, nothing, launcher)."
+          "description": "Preferred OEM guide tab (realme, pixel, samsung, xiaomi, nothing, launcher)."
         },
         "fontScale": {
           "type": "number"
@@ -148,7 +195,7 @@
   "firestore": {
     "/users/{userId}/themes/{themeId}": {
       "schema": { "$ref": "#/entities/SavedTheme" },
-      "description": "User-owned custom theme presets synced across devices."
+      "description": "User-owned custom theme presets organized by folder and synced across devices."
     },
     "/users/{userId}/preferences/settings": {
       "schema": { "$ref": "#/entities/UserPreferences" },

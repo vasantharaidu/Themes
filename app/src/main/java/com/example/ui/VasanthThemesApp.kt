@@ -1,31 +1,37 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +69,7 @@ import com.example.data.FirebaseConfigStatus
 import com.example.model.DarkModeOption
 import com.example.ui.screens.ApplyScreen
 import com.example.ui.screens.CloudScreen
+import com.example.ui.screens.FingerprintStudioScreen
 import com.example.ui.screens.PalettesScreen
 import com.example.ui.screens.StudioScreen
 import com.example.ui.screens.WallpapersScreen
@@ -81,8 +88,8 @@ enum class AppTab(
     val testTag: String,
 ) {
     STUDIO(R.string.tab_studio, Icons.Filled.Tune, Icons.Outlined.Tune, "nav_studio"),
-    PALETTES(R.string.tab_palettes, Icons.Filled.Palette, Icons.Outlined.Palette, "nav_palettes"),
     WALLPAPERS(R.string.tab_wallpapers, Icons.Filled.Wallpaper, Icons.Outlined.Wallpaper, "nav_wallpapers"),
+    FINGERPRINT(R.string.tab_fingerprint, Icons.Filled.Fingerprint, Icons.Outlined.Fingerprint, "nav_fingerprint"),
     APPLY(R.string.tab_apply, Icons.Filled.PhoneAndroid, Icons.Outlined.PhoneAndroid, "nav_apply"),
     CLOUD(R.string.tab_cloud, Icons.Filled.Cloud, Icons.Outlined.Cloud, "nav_cloud"),
 }
@@ -97,8 +104,8 @@ fun VasanthThemesApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.STUDIO) }
+    var showPalettesSubView by rememberSaveable { mutableStateOf(false) }
 
-    // Safe Firebase Auth listener (activates only when external google-services.json is configured)
     DisposableEffect(uiState.firebaseInfo?.isConfigured) {
         val isConfigured = uiState.firebaseInfo?.isConfigured == true
         if (isConfigured) {
@@ -107,7 +114,6 @@ fun VasanthThemesApp(
                 viewModel.onAuthChanged(firebaseAuth.currentUser)
             }
             auth?.addAuthStateListener(listener)
-            // Silent auto sign-in attempt on launch when configured
             val credentialManager = CredentialManager.create(context)
             FirebaseAuthHelper.attemptAutoSignIn(
                 context = context,
@@ -245,39 +251,101 @@ fun VasanthThemesApp(
                             label = "tab_content",
                         ) { tab ->
                             when (tab) {
-                                AppTab.STUDIO -> StudioScreen(
-                                    uiState = uiState,
-                                    onSelectDarkMode = viewModel::setDarkMode,
-                                    onToggleAmoled = viewModel::setAmoledBlack,
-                                    onContrastChange = viewModel::setContrastLevel,
-                                    onSelectAccentColor = viewModel::setSeedColor,
-                                    onSelectFontPairing = viewModel::setFontPairing,
-                                    onFontScaleChange = viewModel::setFontScale,
-                                    onSelectIconStyle = viewModel::setIconPackStyle,
-                                    onSelectIconShape = viewModel::setIconShape,
-                                    onSaveTheme = viewModel::saveCurrentTheme,
-                                    onApplyWallpaper = viewModel::applyCurrentWallpaperToSystem,
-                                    onOpenWallpapersTab = { currentTab = AppTab.WALLPAPERS },
-                                )
-                                AppTab.PALETTES -> PalettesScreen(
-                                    uiState = uiState,
-                                    onApplyPalette = viewModel::applyCuratedPalette,
-                                    onSelectHarmony = viewModel::setHarmonyMode,
-                                    onSelectCustomAccent = viewModel::setSeedColor,
-                                )
+                                AppTab.STUDIO -> {
+                                    if (showPalettesSubView) {
+                                        BackHandler { showPalettesSubView = false }
+                                    }
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            FilterChip(
+                                                selected = !showPalettesSubView,
+                                                onClick = { showPalettesSubView = false },
+                                                label = { Text("Theme Studio") },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(48.dp)
+                                                    .testTag("studio_mode_studio"),
+                                            )
+                                            FilterChip(
+                                                selected = showPalettesSubView,
+                                                onClick = { showPalettesSubView = true },
+                                                label = { Text("Palettes & Harmony") },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(48.dp)
+                                                    .testTag("studio_mode_palettes"),
+                                            )
+                                        }
+                                        if (showPalettesSubView) {
+                                            PalettesScreen(
+                                                uiState = uiState,
+                                                onApplyPalette = viewModel::applyCuratedPalette,
+                                                onSelectHarmony = viewModel::setHarmonyMode,
+                                                onSelectCustomAccent = viewModel::setSeedColor,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        } else {
+                                            StudioScreen(
+                                                uiState = uiState,
+                                                onSelectOsStyle = viewModel::applyOsDesignStyle,
+                                                onToggleLiquidGlass = viewModel::setLiquidGlassEnabled,
+                                                onSelectDarkMode = viewModel::setDarkMode,
+                                                onToggleAmoled = viewModel::setAmoledBlack,
+                                                onContrastChange = viewModel::setContrastLevel,
+                                                onSelectAccentColor = viewModel::setSeedColor,
+                                                onSelectFontPairing = viewModel::setFontPairing,
+                                                onFontScaleChange = viewModel::setFontScale,
+                                                onSelectIconStyle = viewModel::setIconPackStyle,
+                                                onSelectIconShape = viewModel::setIconShape,
+                                                onCreateFolder = viewModel::createCustomFolder,
+                                                onSaveTheme = viewModel::saveCurrentTheme,
+                                                onApplyWallpaper = viewModel::applyCurrentWallpaperToSystem,
+                                                onOpenWallpapersTab = { currentTab = AppTab.WALLPAPERS },
+                                                onOpenPalettesView = { showPalettesSubView = true },
+                                                onLoadAppsForPinning = viewModel::loadLaunchableApps,
+                                                onPinAppShortcut = viewModel::pinThemedShortcut,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                }
                                 AppTab.WALLPAPERS -> WallpapersScreen(
                                     uiState = uiState,
                                     onSelectBundledWallpaper = viewModel::selectBundledWallpaper,
                                     onPickCustomPhoto = viewModel::onCustomPhotoPicked,
+                                    onSelectLocalPhoto = viewModel::selectLocalGalleryPhoto,
+                                    onRemoveLocalPhoto = viewModel::removeLocalGalleryPhoto,
                                     onApplyExtractedPalette = { viewModel.applyExtractedPalette() },
                                     onSelectProceduralStyle = viewModel::selectProceduralWallpaper,
+                                    onSelectWallpaperEffect = viewModel::setWallpaperEffect,
+                                    onEffectIntensityChange = viewModel::setEffectIntensity,
+                                    onEffectSpeedChange = viewModel::setEffectSpeed,
+                                    onWallpaperDimChange = viewModel::setWallpaperDim,
                                     onApplyWallpaperTarget = viewModel::applyCurrentWallpaperToSystem,
+                                    onShowMessage = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    },
+                                )
+                                AppTab.FINGERPRINT -> FingerprintStudioScreen(
+                                    uiState = uiState,
+                                    onSelectAnimation = { animId ->
+                                        viewModel.selectFingerprintAnimation(animId, playSound = true)
+                                    },
+                                    onToggleSound = viewModel::setFingerprintSoundEnabled,
+                                    onPlaySound = viewModel::playActiveFingerprintSound,
                                 )
                                 AppTab.APPLY -> ApplyScreen(
                                     uiState = uiState,
                                     onSelectDeviceBrand = viewModel::setDeviceBrand,
                                     onApplyWallpaper = viewModel::applyCurrentWallpaperToSystem,
                                     onExportBundle = viewModel::exportBundle,
+                                    onLoadAppsForPinning = viewModel::loadLaunchableApps,
+                                    onPinAppShortcut = viewModel::pinThemedShortcut,
                                     onShowMessage = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
@@ -293,9 +361,13 @@ fun VasanthThemesApp(
                                     onSignedOut = { viewModel.onAuthChanged(null) },
                                     onSyncNow = viewModel::syncLocalThemesToCloud,
                                     onToggleAutoExtract = viewModel::setAutoExtractOnPick,
+                                    onSelectFolder = viewModel::selectFolderFilter,
+                                    onCreateFolder = viewModel::createCustomFolder,
+                                    onImportThemePack = viewModel::importExternalThemePack,
                                     onLoadTheme = { saved ->
                                         viewModel.loadSavedTheme(saved)
                                         currentTab = AppTab.STUDIO
+                                        showPalettesSubView = false
                                     },
                                     onDeleteTheme = viewModel::deleteTheme,
                                     onShowMessage = { msg ->

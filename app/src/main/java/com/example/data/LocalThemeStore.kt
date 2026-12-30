@@ -12,8 +12,11 @@ import com.example.model.DarkModeOption
 import com.example.model.HarmonyMode
 import com.example.model.IconPackStyle
 import com.example.model.IconShapeOption
+import com.example.model.OsDesignStyle
 import com.example.model.ProceduralWallpaperStyle
 import com.example.model.ThemeConfig
+import com.example.model.ThemeFolders
+import com.example.model.WallpaperEffect
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -24,6 +27,8 @@ private val Context.vasanthDataStore: DataStore<Preferences> by preferencesDataS
 data class LocalPersistedState(
     val activeTheme: ThemeConfig,
     val savedThemes: List<ThemeConfig>,
+    val customFolders: List<String>,
+    val localPhotoGallery: List<String>,
     val preferredDeviceBrand: String,
     val autoExtractOnPick: Boolean,
 )
@@ -33,6 +38,8 @@ class LocalThemeStore(private val context: Context) {
     private object Keys {
         val ACTIVE_THEME_JSON = stringPreferencesKey("active_theme_json")
         val SAVED_THEMES_JSON = stringPreferencesKey("saved_themes_json")
+        val CUSTOM_FOLDERS_JSON = stringPreferencesKey("custom_folders_json")
+        val LOCAL_PHOTOS_JSON = stringPreferencesKey("local_photos_json")
         val DEVICE_BRAND = stringPreferencesKey("preferred_device_brand")
         val AUTO_EXTRACT = booleanPreferencesKey("auto_extract_on_pick")
         val DARK_MODE = stringPreferencesKey("dark_mode_option")
@@ -45,6 +52,8 @@ class LocalThemeStore(private val context: Context) {
         val active = activeJson?.let { decodeTheme(it) } ?: ThemeConfig()
         val savedJson = prefs[Keys.SAVED_THEMES_JSON]
         val saved = savedJson?.let { decodeThemeList(it) } ?: emptyList()
+        val folders = prefs[Keys.CUSTOM_FOLDERS_JSON]?.let { decodeStringList(it) } ?: emptyList()
+        val photos = prefs[Keys.LOCAL_PHOTOS_JSON]?.let { decodeStringList(it) } ?: emptyList()
 
         LocalPersistedState(
             activeTheme = active.copy(
@@ -53,7 +62,9 @@ class LocalThemeStore(private val context: Context) {
                 fontScale = prefs[Keys.FONT_SCALE] ?: active.fontScale,
             ),
             savedThemes = saved,
-            preferredDeviceBrand = prefs[Keys.DEVICE_BRAND] ?: "pixel",
+            customFolders = (ThemeFolders.defaultFolders + folders).distinct(),
+            localPhotoGallery = photos,
+            preferredDeviceBrand = prefs[Keys.DEVICE_BRAND] ?: "realme",
             autoExtractOnPick = prefs[Keys.AUTO_EXTRACT] ?: true,
         )
     }
@@ -75,6 +86,23 @@ class LocalThemeStore(private val context: Context) {
         }
     }
 
+    suspend fun saveCustomFolders(folders: List<String>) {
+        val array = JSONArray()
+        folders.distinct().forEach { array.put(it) }
+        context.vasanthDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_FOLDERS_JSON] = array.toString()
+        }
+    }
+
+    /** Device-only photo URIs — NEVER uploaded or stored in Firebase Firestore. */
+    suspend fun saveLocalPhotos(uris: List<String>) {
+        val array = JSONArray()
+        uris.distinct().take(24).forEach { array.put(it) }
+        context.vasanthDataStore.edit { prefs ->
+            prefs[Keys.LOCAL_PHOTOS_JSON] = array.toString()
+        }
+    }
+
     suspend fun savePreferences(deviceBrand: String, autoExtract: Boolean) {
         context.vasanthDataStore.edit { prefs ->
             prefs[Keys.DEVICE_BRAND] = deviceBrand
@@ -85,6 +113,7 @@ class LocalThemeStore(private val context: Context) {
     private fun encodeTheme(t: ThemeConfig): JSONObject = JSONObject().apply {
         put("id", t.id)
         put("name", t.name)
+        put("folder", t.folder)
         put("seedHex", t.seedHex)
         if (t.secondaryHex != null) put("secondaryHex", t.secondaryHex)
         if (t.tertiaryHex != null) put("tertiaryHex", t.tertiaryHex)
@@ -96,32 +125,49 @@ class LocalThemeStore(private val context: Context) {
         put("fontScale", t.fontScale.toDouble())
         put("iconPackStyle", t.iconPackStyle.name)
         put("iconShape", t.iconShape.name)
+        put("osDesignStyle", t.osDesignStyle.name)
+        put("liquidGlassEnabled", t.liquidGlassEnabled)
         put("wallpaperId", t.wallpaperId)
         if (t.customWallpaperUri != null) put("customWallpaperUri", t.customWallpaperUri)
         if (t.proceduralStyle != null) put("proceduralStyle", t.proceduralStyle.name)
+        put("wallpaperEffect", t.wallpaperEffect.name)
+        put("effectIntensity", t.effectIntensity.toDouble())
+        put("effectSpeed", t.effectSpeed.toDouble())
+        put("wallpaperDim", t.wallpaperDim.toDouble())
+        put("fingerprintAnimId", t.fingerprintAnimId)
+        put("fingerprintSoundEnabled", t.fingerprintSoundEnabled)
     }
 
     private fun decodeTheme(raw: String): ThemeConfig? = runCatching {
         val o = JSONObject(raw)
         ThemeConfig(
-            id = o.optString("id", "preset_terracotta"),
+            id = o.optString("id", "preset_liquid_glass"),
             name = o.optString("name", "Custom Theme"),
-            seedHex = o.optString("seedHex", "#D96B43"),
+            folder = o.optString("folder", "Liquid Glass").ifBlank { "Liquid Glass" },
+            seedHex = o.optString("seedHex", "#2EB8FF"),
             secondaryHex = o.optString("secondaryHex").takeIf { it.isNotBlank() },
             tertiaryHex = o.optString("tertiaryHex").takeIf { it.isNotBlank() },
             harmonyMode = HarmonyMode.fromName(o.optString("harmonyMode")),
             darkModeOption = DarkModeOption.fromName(o.optString("darkModeOption")),
             amoledBlack = o.optBoolean("amoledBlack", false),
-            contrastLevel = o.optDouble("contrastLevel", 0.5).toFloat().coerceIn(0f, 1f),
-            fontPairingId = o.optString("fontPairingId", "SYNE_JAKARTA"),
+            contrastLevel = o.optDouble("contrastLevel", 0.55).toFloat().coerceIn(0f, 1f),
+            fontPairingId = o.optString("fontPairingId", "OUTFIT_PURE"),
             fontScale = o.optDouble("fontScale", 1.0).toFloat().coerceIn(0.88f, 1.15f),
             iconPackStyle = IconPackStyle.fromName(o.optString("iconPackStyle")),
             iconShape = IconShapeOption.fromName(o.optString("iconShape")),
-            wallpaperId = o.optString("wallpaperId", "wall_terracotta"),
+            osDesignStyle = OsDesignStyle.fromName(o.optString("osDesignStyle")),
+            liquidGlassEnabled = o.optBoolean("liquidGlassEnabled", true),
+            wallpaperId = o.optString("wallpaperId", "wall_aurora"),
             customWallpaperUri = o.optString("customWallpaperUri").takeIf { it.isNotBlank() },
             proceduralStyle = o.optString("proceduralStyle").takeIf { it.isNotBlank() }?.let { rawStyle ->
                 ProceduralWallpaperStyle.entries.firstOrNull { it.name == rawStyle }
             },
+            wallpaperEffect = WallpaperEffect.fromName(o.optString("wallpaperEffect")),
+            effectIntensity = o.optDouble("effectIntensity", 0.65).toFloat().coerceIn(0f, 1f),
+            effectSpeed = o.optDouble("effectSpeed", 0.60).toFloat().coerceIn(0.1f, 1.5f),
+            wallpaperDim = o.optDouble("wallpaperDim", 0.12).toFloat().coerceIn(0f, 0.7f),
+            fingerprintAnimId = o.optString("fingerprintAnimId", "fp_001"),
+            fingerprintSoundEnabled = o.optBoolean("fingerprintSoundEnabled", true),
         )
     }.getOrNull()
 
@@ -129,6 +175,13 @@ class LocalThemeStore(private val context: Context) {
         val array = JSONArray(raw)
         (0 until array.length()).mapNotNull { idx ->
             decodeTheme(array.getJSONObject(idx).toString())
+        }
+    }.getOrDefault(emptyList())
+
+    private fun decodeStringList(raw: String): List<String> = runCatching {
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { idx ->
+            array.optString(idx).takeIf { it.isNotBlank() }
         }
     }.getOrDefault(emptyList())
 }
