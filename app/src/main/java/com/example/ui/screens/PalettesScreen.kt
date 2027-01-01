@@ -58,6 +58,7 @@ import com.example.viewmodel.StudioUiState
 fun PalettesScreen(
     uiState: StudioUiState,
     onApplyPalette: (CuratedPalette) -> Unit,
+    onApplyFullPalette: (CuratedPalette) -> Unit,
     onSelectHarmony: (HarmonyMode) -> Unit,
     onSelectCustomAccent: (Color) -> Unit,
     modifier: Modifier = Modifier,
@@ -184,98 +185,113 @@ fun PalettesScreen(
                     .clickable { onApplyPalette(palette) }
                     .testTag("palette_card_${palette.id}"),
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // Tri-color stacked swatch capsule
                     Row(
-                        modifier = Modifier
-                            .height(58.dp)
-                            .width(82.dp)
-                            .clip(RoundedCornerShape(16.dp)),
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Box(
+                        // Tri-color stacked swatch capsule
+                        Row(
                             modifier = Modifier
-                                .weight(1.3f)
-                                .fillMaxSize()
-                                .background(seedColor),
-                            contentAlignment = Alignment.Center,
+                                .height(58.dp)
+                                .width(82.dp)
+                                .clip(RoundedCornerShape(16.dp)),
                         ) {
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = "Selected palette",
-                                    tint = accessibleOnColor(seedColor),
-                                    modifier = Modifier.size(18.dp),
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .fillMaxSize()
+                                    .background(seedColor),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = "Selected palette",
+                                        tint = accessibleOnColor(seedColor),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.9f)
+                                    .fillMaxSize(),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .background(secondaryColor),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .background(tertiaryColor),
                                 )
                             }
                         }
-                        Column(
-                            modifier = Modifier
-                                .weight(0.9f)
-                                .fillMaxSize(),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .background(secondaryColor),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .background(tertiaryColor),
-                            )
-                        }
-                    }
 
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Text(
-                                text = palette.name,
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = font.displayFamily),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = palette.tag,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    text = palette.name,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = font.displayFamily),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                ) {
+                                    Text(
+                                        text = palette.tag,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
                             }
+                            Text(
+                                text = "${font.displayLabel} · ${palette.iconPackStyle.label} · ${palette.harmonyMode.label}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "${palette.seedHex}  ${palette.secondaryHex}  ${palette.tertiaryHex}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
-                        Text(
-                            text = "${font.displayLabel} · ${palette.iconPackStyle.label} · ${palette.harmonyMode.label}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "${palette.seedHex}  ${palette.secondaryHex}  ${palette.tertiaryHex}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+
+                        Icon(
+                            imageVector = Icons.Filled.Palette,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
 
-                    Icon(
-                        imageVector = Icons.Filled.Palette,
-                        contentDescription = null,
-                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Button(
+                        onClick = { onApplyFullPalette(palette) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("apply_full_palette_${palette.id}"),
+                    ) {
+                        Text("Apply Full Theme", maxLines = 1)
+                    }
                 }
             }
         }

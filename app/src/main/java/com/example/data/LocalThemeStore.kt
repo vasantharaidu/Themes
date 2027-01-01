@@ -36,6 +36,8 @@ data class LocalPersistedState(
     val preferredDeviceBrand: String,
     val autoExtractOnPick: Boolean,
     val updatePrefs: AppUpdatePrefs = AppUpdatePrefs(),
+    val showFingerprintOnWallpaper: Boolean = false,
+    val fingerprintYFraction: Float = 0.84f,
 )
 
 class LocalThemeStore(private val context: Context) {
@@ -56,6 +58,8 @@ class LocalThemeStore(private val context: Context) {
         val UPDATE_WIFI_ONLY = booleanPreferencesKey("update_wifi_only")
         val UPDATE_AUTO_CATALOG = booleanPreferencesKey("update_auto_catalog")
         val UPDATE_LAST_CHECKED = longPreferencesKey("update_last_checked_ms")
+        val FP_ON_WALLPAPER = booleanPreferencesKey("fp_on_wallpaper")
+        val FP_Y_FRACTION = floatPreferencesKey("fp_y_fraction")
     }
 
     val stateFlow: Flow<LocalPersistedState> = context.vasanthDataStore.data.map { prefs ->
@@ -85,6 +89,8 @@ class LocalThemeStore(private val context: Context) {
                 autoRefreshCatalog = prefs[Keys.UPDATE_AUTO_CATALOG] ?: true,
                 lastCheckedAtMillis = prefs[Keys.UPDATE_LAST_CHECKED] ?: 0L,
             ),
+            showFingerprintOnWallpaper = prefs[Keys.FP_ON_WALLPAPER] ?: false,
+            fingerprintYFraction = (prefs[Keys.FP_Y_FRACTION] ?: 0.84f).coerceIn(0.68f, 0.92f),
         )
     }
 
@@ -137,6 +143,13 @@ class LocalThemeStore(private val context: Context) {
             prefs[Keys.UPDATE_WIFI_ONLY] = updatePrefs.wifiOnlyDownload
             prefs[Keys.UPDATE_AUTO_CATALOG] = updatePrefs.autoRefreshCatalog
             prefs[Keys.UPDATE_LAST_CHECKED] = updatePrefs.lastCheckedAtMillis
+        }
+    }
+
+    suspend fun saveFingerprintOverlay(enabled: Boolean, yFraction: Float) {
+        context.vasanthDataStore.edit { prefs ->
+            prefs[Keys.FP_ON_WALLPAPER] = enabled
+            prefs[Keys.FP_Y_FRACTION] = yFraction.coerceIn(0.68f, 0.92f)
         }
     }
 

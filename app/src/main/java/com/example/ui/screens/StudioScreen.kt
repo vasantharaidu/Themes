@@ -96,6 +96,7 @@ fun StudioScreen(
     onApplyWallpaper: (WallpaperTarget) -> Unit,
     onOpenWallpapersTab: () -> Unit,
     onOpenPalettesView: () -> Unit,
+    onOpenFullApply: () -> Unit,
     onLoadAppsForPinning: () -> Unit,
     onPinAppShortcut: (LaunchableAppItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -218,6 +219,17 @@ fun StudioScreen(
                             }
 
                             Button(
+                                onClick = onOpenFullApply,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("studio_apply_full_theme_button"),
+                            ) {
+                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Apply Full Theme", maxLines = 1)
+                            }
+                            OutlinedButton(
                                 onClick = { showSaveDialog = true },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -226,19 +238,7 @@ fun StudioScreen(
                             ) {
                                 Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Save to Folder")
-                            }
-                            OutlinedButton(
-                                onClick = { onApplyWallpaper(WallpaperTarget.BOTH) },
-                                enabled = !uiState.isApplyingWallpaper,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("studio_apply_wallpaper_button"),
-                            ) {
-                                Icon(Icons.Filled.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (uiState.isApplyingWallpaper) "Applying..." else "Set Wallpaper")
+                                Text("Save to Folder", maxLines = 1)
                             }
                         }
 

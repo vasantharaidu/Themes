@@ -14,6 +14,7 @@ import com.example.engine.ColorEngine
 import com.example.engine.LiveWallpaperRenderer
 import com.example.engine.WallpaperApplier
 import com.example.model.CuratedCatalog
+import com.example.model.FingerprintCatalog
 import com.example.ui.theme.parseHexColor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -169,6 +170,12 @@ class VasanthLiveWallpaperService : WallpaperService() {
                 val timeSec = (nowMs - startTimeMs) / 1000f
                 val touchAge = if (touchDownMs > 0L) (nowMs - touchDownMs) / 1000f else 99f
 
+                val fpDesign = if (config.showFingerprintOnWallpaper) {
+                    FingerprintCatalog.byId(config.fingerprintAnimId)
+                } else {
+                    null
+                }
+
                 LiveWallpaperRenderer.drawFrame(
                     canvas = canvas,
                     width = width,
@@ -185,6 +192,8 @@ class VasanthLiveWallpaperService : WallpaperService() {
                     touchX = touchX,
                     touchY = touchY,
                     touchAgeSec = touchAge,
+                    fingerprintDesign = fpDesign,
+                    fingerprintYFraction = config.fingerprintYFraction,
                 )
             } finally {
                 runCatching { holder.unlockCanvasAndPost(canvas) }

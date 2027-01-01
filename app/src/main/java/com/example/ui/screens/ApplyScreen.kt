@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddToHomeScreen
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
@@ -72,6 +73,7 @@ fun ApplyScreen(
     onLoadAppsForPinning: () -> Unit,
     onPinAppShortcut: (LaunchableAppItem) -> Unit,
     onOpenUpdatesDialog: () -> Unit,
+    onOpenFullApply: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -129,6 +131,18 @@ fun ApplyScreen(
                     )
 
                     Button(
+                        onClick = onOpenFullApply,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("apply_tab_full_theme_button"),
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Apply Full Theme (${uiState.activeTheme.name})", maxLines = 1)
+                    }
+
+                    OutlinedButton(
                         onClick = {
                             ShortcutIconPinner.launchLiveWallpaperSetter(context).onFailure { err ->
                                 onShowMessage(err.localizedMessage ?: "Live wallpaper chooser unavailable")

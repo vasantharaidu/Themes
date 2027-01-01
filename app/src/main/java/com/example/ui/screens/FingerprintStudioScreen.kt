@@ -27,12 +27,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -40,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -62,10 +68,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.engine.ShortcutIconPinner
 import com.example.model.FingerprintAnimationDesign
 import com.example.model.FingerprintCatalog
 import com.example.model.FingerprintGeometry
@@ -83,9 +92,14 @@ fun FingerprintStudioScreen(
     onSelectAnimation: (String) -> Unit,
     onToggleSound: (Boolean) -> Unit,
     onPlaySound: () -> Unit,
+    onToggleShowOnWallpaper: (Boolean) -> Unit,
+    onFingerprintYChange: (Float) -> Unit,
+    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val active = uiState.activeTheme
+    var showGuideExpanded by remember { mutableStateOf(false) }
     val selectedDesign = remember(active.fingerprintAnimId) {
         FingerprintCatalog.byId(active.fingerprintAnimId)
     }
@@ -274,31 +288,188 @@ fun FingerprintStudioScreen(
             }
         }
 
-        // Honest Android Hardware Notice
+        // Enable & Add Fingerprint Animation Card
         item {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.50f),
+                ),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (uiState.showFingerprintOnWallpaper) {
+                        selectedDesign.primaryColor.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 720.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top,
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = "Android OS reserves hardware lockscreen fingerprint overlays & unlock chimes for OEM system apps (e.g. Realme Themes). Here you can audition all 108 animations with live audio and pair their colors with your Live Wallpaper touch ripples.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onToggleShowOnWallpaper(!uiState.showFingerprintOnWallpaper) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Enable on Live Wallpaper",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Shows #${selectedDesign.number} ${selectedDesign.name} at your screen's scanner spot & pulses on touch",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                            )
+                        }
+                        Switch(
+                            checked = uiState.showFingerprintOnWallpaper,
+                            onCheckedChange = onToggleShowOnWallpaper,
+                            modifier = Modifier.testTag("fp_enable_wallpaper_switch"),
+                        )
+                    }
+
+                    if (uiState.showFingerprintOnWallpaper) {
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Scanner Height Position",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                Text(
+                                    text = "${(uiState.fingerprintYFraction * 100).toInt()}% down",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Slider(
+                                value = uiState.fingerprintYFraction,
+                                onValueChange = onFingerprintYChange,
+                                valueRange = 0.68f..0.92f,
+                                modifier = Modifier.testTag("fp_y_position_slider"),
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            if (!uiState.showFingerprintOnWallpaper) {
+                                onToggleShowOnWallpaper(true)
+                            }
+                            ShortcutIconPinner.launchLiveWallpaperSetter(context).onFailure { err ->
+                                onShowMessage(err.localizedMessage ?: "Live wallpaper chooser unavailable")
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("fp_apply_live_wallpaper_button"),
+                    ) {
+                        Icon(Icons.Filled.PlayCircleFilled, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Add to Home & Lock Live Wallpaper")
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            ShortcutIconPinner.openSecurityFingerprintSettings(context).onFailure {
+                                onShowMessage("Open Android Settings → Security & Fingerprint manually")
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("fp_open_security_settings_button"),
+                    ) {
+                        Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Open Phone Fingerprint Settings")
+                    }
+
+                    // Expandable OEM Guide
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { showGuideExpanded = !showGuideExpanded }
+                            .testTag("fp_guide_toggle"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Info,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = "How to enable on your phone",
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (showGuideExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = if (showGuideExpanded) "Hide guide" else "Show guide",
+                                )
+                            }
+                            if (showGuideExpanded) {
+                                val guides = listOf(
+                                    "1. Vasanth Live Wallpaper (Works on all phones)" to "Turn on 'Enable on Live Wallpaper' above, adjust height to match your optical scanner, then tap 'Add to Home & Lock Live Wallpaper'.",
+                                    "2. Realme / OPPO / OnePlus" to "Settings → Wallpapers & style → Fingerprint animation to change the built-in system lockscreen animation.",
+                                    "3. Xiaomi / Redmi / POCO (HyperOS)" to "Settings → Fingerprints, face data & screen lock → Fingerprint recognition → Fingerprint animation.",
+                                    "4. Samsung Galaxy" to "Settings → Security & privacy → Biometrics → Fingerprints (system lock effects via Good Lock).",
+                                    "5. Motorola / Nokia / Pixel" to "Android keeps system hardware unlock overlays locked to OEM firmware, so use the Live Wallpaper overlay above for custom animated scanner glows.",
+                                )
+                                guides.forEach { (title, body) ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            text = body,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "Tap for step-by-step instructions (Realme, Xiaomi, Samsung, Motorola, Nokia, Pixel & Live Wallpaper mode).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

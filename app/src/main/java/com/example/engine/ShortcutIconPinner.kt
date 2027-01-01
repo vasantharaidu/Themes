@@ -261,4 +261,18 @@ object ShortcutIconPinner {
         }
         context.startActivity(intent)
     }
+
+    fun openSecurityFingerprintSettings(context: Context): Result<Unit> = runCatching {
+        val securityIntent = Intent(Settings.ACTION_SECURITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val fallbackIntent = Intent(Settings.ACTION_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (securityIntent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(securityIntent)
+        } else {
+            context.startActivity(fallbackIntent)
+        }
+    }
 }

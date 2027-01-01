@@ -10,9 +10,12 @@ import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.example.model.FingerprintAnimationDesign
+import com.example.model.FingerprintGeometry
 import com.example.model.WallpaperEffect
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -45,6 +48,8 @@ object LiveWallpaperRenderer {
         touchY: Float = -1f,
         touchAgeSec: Float = 99f,
         drawBase: Boolean = true,
+        fingerprintDesign: FingerprintAnimationDesign? = null,
+        fingerprintYFraction: Float = 0.84f,
     ) {
         if (width <= 0 || height <= 0) return
         val w = width.toFloat()
@@ -96,7 +101,26 @@ object LiveWallpaperRenderer {
             }
         }
 
-        // 4. Interactive Touch Liquid Ripple (plays when touching live wallpaper)
+        // 4. Optional In-Display Fingerprint Scanner Animation Overlay
+        if (fingerprintDesign != null) {
+            val fpCx = w / 2f
+            val fpCy = h * fingerprintYFraction.coerceIn(0.68f, 0.92f)
+            val isNearSensor = touchX >= 0f && touchY >= 0f &&
+                touchAgeSec in 0f..1.4f &&
+                hypot(touchX - fpCx, touchY - fpCy) <= min(w, h) * 0.24f
+            drawFingerprintOverlay(
+                canvas = canvas,
+                cx = fpCx,
+                cy = fpCy,
+                maxR = min(w, h) * 0.165f,
+                design = fingerprintDesign,
+                timeSec = timeSec,
+                boost = if (isNearSensor) 1.55f else 1.0f,
+                touchProgress = if (isNearSensor) (1f - touchAgeSec / 1.4f).coerceIn(0f, 1f) else 0f,
+            )
+        }
+
+        // 5. Interactive Touch Liquid Ripple (plays when touching live wallpaper)
         if (touchX >= 0f && touchY >= 0f && touchAgeSec in 0f..1.35f) {
             val progress = (touchAgeSec / 1.35f).coerceIn(0f, 1f)
             val maxR = min(w, h) * 0.42f
@@ -116,6 +140,152 @@ object LiveWallpaperRenderer {
             canvas.drawCircle(touchX, touchY, max(r, 4f), effectPaint)
             effectPaint.shader = null
         }
+    }
+
+    private fun drawFingerprintOverlay(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        maxR: Float,
+        design: FingerprintAnimationDesign,
+        timeSec: Float,
+        boost: Float,
+        touchProgress: Float,
+    ) {
+        val t = timeSec * design.pulseSpeed * boost
+        val pColor = design.primaryColor
+        val sColor = design.secondaryColor
+        val glowAlpha = (0.30f + 0.35f * touchProgress).coerceIn(0.25f, 0.7f)
+
+        effectPaint.style = Paint.Style.FILL
+        effectPaint.shader = RadialGradient(
+            cx, cy, max(maxR * 1.15f, 8f),
+            intArrayOf(
+                pColor.copy(alpha = glowAlpha).toArgb(),
+                sColor.copy(alpha = glowAlpha * 0.4f).toArgb(),
+                android.graphics.Color.TRANSPARENT,
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, cy, maxR * 1.15f, effectPaint)
+        effectPaint.shader = null
+
+        // Subtle sensor core ring so users see where to tap
+        effectPaint.style = Paint.Style.STROKE
+        effectPaint.strokeWidth = (2.5f + touchProgress * 2f)
+        effectPaint.color = Color.White.copy(alpha = 0.28f + 0.45f * touchProgress).toArgb()
+        canvas.drawCircle(cx, cy, maxR * 0.34f, effectPaint)
+
+        when (design.geometry) {
+            FingerprintGeometry.LIQUID_PRISM -> {
+                for (r in 1..design.ringCount) {
+                    val frac = r.toFloat() / design.ringCount
+                    val radius = maxR * (0.36f + frac * 0.56f) + sin(t * 2.2f + r) * 5f
+                    effectPaint.color = (if (r % 2 == 0) pColor else sColor)
+                        .copy(alpha = (0.72f - frac * 0.22f + touchProgress * 0.2f).coerceIn(0.15f, 1f))
+                        .toArgb()
+                    effectPaint.strokeWidth = 3f * boost
+                    canvas.drawCircle(cx, cy, radius, effectPaint)
+                }
+            }
+            FingerprintGeometry.QUANTUM_RIPPLE -> {
+                for (i in 0 until design.ringCount) {
+                    val phase = ((t * 0.55f + i / design.ringCount.toFloat()) % 1f)
+                    val rad = maxR * (0.28f + phase * 0.72f)
+                    effectPaint.color = (if (i % 2 == 0) pColor else sColor)
+                        .copy(alpha = ((1f - phase) * (0.75f + 0.25f * touchProgress)).coerceIn(0.05f, 1f))
+                        .toArgb()
+                    effectPaint.strokeWidth = 3.2f
+                    canvas.drawCircle(cx, cy, rad, effectPaint)
+                }
+            }
+            FingerprintGeometry.NEBULA_VORTEX, FingerprintGeometry.SAKURA_ORBIT -> {
+                effectPaint.style = Paint.Style.FILL
+                val count = design.particleCount.coerceAtLeast(10)
+                for (i in 0 until count) {
+                    val angle = (i / count.toFloat()) * 2f * PI.toFloat() + t * design.spinFactor * 1.4f
+                    val ring = 0.42f + 0.45f * ((i % 4) / 3f) + 0.06f * sin(t * 3f + i)
+                    val px = cx + cos(angle) * maxR * ring
+                    val py = cy + sin(angle) * maxR * ring
+                    effectPaint.color = (if (i % 2 == 0) pColor else sColor)
+                        .copy(alpha = (0.78f + 0.2f * touchProgress).coerceIn(0.2f, 1f))
+                        .toArgb()
+                    canvas.drawCircle(px, py, (3f + (i % 3) * 1.4f) * boost, effectPaint)
+                }
+            }
+            FingerprintGeometry.CYBER_HEX, FingerprintGeometry.CRYSTAL_SHARD -> {
+                val sides = if (design.geometry == FingerprintGeometry.CYBER_HEX) 6 else 8
+                for (ring in 1..design.ringCount) {
+                    val rad = maxR * (0.38f + (ring / design.ringCount.toFloat()) * 0.54f)
+                    val rot = t * design.spinFactor * (if (ring % 2 == 0) 0.9f else -0.7f)
+                    path.reset()
+                    for (s in 0..sides) {
+                        val ang = rot + (s / sides.toFloat()) * 2f * PI.toFloat()
+                        val x = cx + cos(ang) * rad
+                        val y = cy + sin(ang) * rad
+                        if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    effectPaint.color = (if (ring % 2 == 0) pColor else sColor)
+                        .copy(alpha = (0.76f + 0.2f * touchProgress).coerceIn(0.2f, 1f))
+                        .toArgb()
+                    effectPaint.strokeWidth = 2.8f
+                    canvas.drawPath(path, effectPaint)
+                }
+            }
+            FingerprintGeometry.AURORA_RIBBON, FingerprintGeometry.SOLAR_FLARE -> {
+                val rays = design.particleCount.coerceIn(12, 28)
+                for (i in 0 until rays) {
+                    val ang = (i / rays.toFloat()) * 2f * PI.toFloat() + t * design.spinFactor
+                    val inner = maxR * 0.36f
+                    val outer = maxR * (0.68f + 0.24f * sin(t * 3.2f + i * 0.8f))
+                    effectPaint.color = (if (i % 2 == 0) pColor else sColor)
+                        .copy(alpha = (0.72f + 0.25f * touchProgress).coerceIn(0.2f, 1f))
+                        .toArgb()
+                    effectPaint.strokeWidth = 2.8f * boost
+                    canvas.drawLine(
+                        cx + cos(ang) * inner, cy + sin(ang) * inner,
+                        cx + cos(ang) * outer, cy + sin(ang) * outer,
+                        effectPaint,
+                    )
+                }
+            }
+            FingerprintGeometry.BIO_SCANNER -> {
+                val scanOffset = sin(t * 2.8f) * maxR * 0.72f
+                effectPaint.color = pColor.copy(alpha = 0.6f).toArgb()
+                effectPaint.strokeWidth = 3f
+                canvas.drawCircle(cx, cy, maxR * 0.82f, effectPaint)
+                effectPaint.shader = LinearGradient(
+                    cx - maxR * 0.82f, cy, cx + maxR * 0.82f, cy,
+                    intArrayOf(
+                        android.graphics.Color.TRANSPARENT,
+                        Color.White.toArgb(),
+                        sColor.toArgb(),
+                        android.graphics.Color.TRANSPARENT,
+                    ),
+                    null,
+                    Shader.TileMode.CLAMP,
+                )
+                effectPaint.strokeWidth = 4.5f * boost
+                canvas.drawLine(cx - maxR * 0.82f, cy + scanOffset, cx + maxR * 0.82f, cy + scanOffset, effectPaint)
+                effectPaint.shader = null
+            }
+            FingerprintGeometry.DOT_MATRIX -> {
+                effectPaint.style = Paint.Style.FILL
+                val rings = 3
+                for (r in 1..rings) {
+                    val rad = maxR * (0.38f + r * 0.18f)
+                    val dots = 8 + r * 4
+                    for (d in 0 until dots) {
+                        val ang = (d / dots.toFloat()) * 2f * PI.toFloat() + t * design.spinFactor * (if (r % 2 == 0) 0.6f else -0.6f)
+                        val pulse = (0.35f + 0.65f * (0.5f + 0.5f * sin(t * 4f + d))).coerceIn(0.1f, 1f)
+                        effectPaint.color = (if (d % 3 == 0) Color.White else pColor).copy(alpha = pulse).toArgb()
+                        canvas.drawCircle(cx + cos(ang) * rad, cy + sin(ang) * rad, 3f * boost, effectPaint)
+                    }
+                }
+            }
+        }
+        effectPaint.style = Paint.Style.FILL
     }
 
     private fun drawLiquidGlassCaustics(

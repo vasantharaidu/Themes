@@ -94,6 +94,8 @@ data class StudioUiState(
     val authUser: AuthAccountUi? = null,
     val updatePrefs: AppUpdatePrefs = AppUpdatePrefs(),
     val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
+    val showFingerprintOnWallpaper: Boolean = false,
+    val fingerprintYFraction: Float = 0.84f,
 ) {
     /** Unified saved themes vault prioritizing live Firestore records when signed in. */
     val allSavedThemes: List<ThemeConfig>
@@ -144,7 +146,12 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
         )
         viewModelScope.launch {
             localStore.stateFlow.collect { local ->
-                LiveWallpaperPrefs.saveFromTheme(appContext, local.activeTheme)
+                LiveWallpaperPrefs.saveFromTheme(
+                    context = appContext,
+                    theme = local.activeTheme,
+                    showFingerprintOnWallpaper = local.showFingerprintOnWallpaper,
+                    fingerprintYFraction = local.fingerprintYFraction,
+                )
                 val dynamicFolders = (ThemeFolders.defaultFolders + local.customFolders +
                     local.savedThemes.map { it.folder }).filter { it.isNotBlank() }.distinct()
                 _uiState.update { current ->
@@ -156,6 +163,8 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
                         preferredDeviceBrand = local.preferredDeviceBrand,
                         autoExtractOnPick = local.autoExtractOnPick,
                         updatePrefs = local.updatePrefs,
+                        showFingerprintOnWallpaper = local.showFingerprintOnWallpaper,
+                        fingerprintYFraction = local.fingerprintYFraction,
                     )
                 }
                 if (!hasRunStartupUpdateCheck) {
@@ -264,7 +273,13 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
             current.copy(activeTheme = next)
         }
         updatedTheme?.let { next ->
-            LiveWallpaperPrefs.saveFromTheme(appContext, next)
+            val state = _uiState.value
+            LiveWallpaperPrefs.saveFromTheme(
+                context = appContext,
+                theme = next,
+                showFingerprintOnWallpaper = state.showFingerprintOnWallpaper,
+                fingerprintYFraction = state.fingerprintYFraction,
+            )
             viewModelScope.launch {
                 localStore.saveActiveTheme(next)
             }
@@ -413,6 +428,29 @@ class ThemeStudioViewModel(application: Application) : AndroidViewModel(applicat
 
     fun setFingerprintSoundEnabled(enabled: Boolean) {
         updateActive { it.copy(fingerprintSoundEnabled = enabled) }
+    }
+
+    fun setShowFingerprintOnWallpaper(enabled: Boolean) {
+        val y = _uiState.value.fingerprintYFraction
+        _uiState.update { it.copy(showFingerprintOnWallpaper = enabled) }
+        LiveWallpaperPrefs.saveFingerprintOverlay(appContext, enabled, y)
+        viewModelScope.launch {
+            localStore.saveFingerprintOverlay(enabled, y)
+        }
+        _messages.tryEmit(
+            if (enabled) "Fingerprint animation enabled on Live Wallpaper"
+            else "Fingerprint overlay hidden on Live Wallpaper"
+        )
+    }
+
+    fun setFingerprintYFraction(fraction: Float) {
+        val clamped = fraction.coerceIn(0.68f, 0.92f)
+        val enabled = _uiState.value.showFingerprintOnWallpaper
+        _uiState.update { it.copy(fingerprintYFraction = clamped) }
+        LiveWallpaperPrefs.saveFingerprintOverlay(appContext, enabled, clamped)
+        viewModelScope.launch {
+            localStore.saveFingerprintOverlay(enabled, clamped)
+        }
     }
 
     fun setDeviceBrand(brandId: String) {

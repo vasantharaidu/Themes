@@ -73,6 +73,8 @@ import com.example.data.FirebaseAuthHelper
 import com.example.data.FirebaseConfigStatus
 import com.example.model.DarkModeOption
 import com.example.model.UpdateCheckState
+import com.example.ui.components.FullThemeApplyDialog
+import com.example.ui.components.ShortcutPinDialog
 import com.example.ui.components.UpdateStudioDialog
 import com.example.ui.screens.ApplyScreen
 import com.example.ui.screens.CloudScreen
@@ -113,6 +115,8 @@ fun VasanthThemesApp(
     var currentTab by rememberSaveable { mutableStateOf(AppTab.STUDIO) }
     var showPalettesSubView by rememberSaveable { mutableStateOf(false) }
     var showUpdatesDialog by rememberSaveable { mutableStateOf(false) }
+    var showFullApplyDialog by rememberSaveable { mutableStateOf(false) }
+    var showGlobalPinDialog by rememberSaveable { mutableStateOf(false) }
 
     val playUpdateLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -318,6 +322,10 @@ fun VasanthThemesApp(
                                             PalettesScreen(
                                                 uiState = uiState,
                                                 onApplyPalette = viewModel::applyCuratedPalette,
+                                                onApplyFullPalette = { palette ->
+                                                    viewModel.applyCuratedPalette(palette)
+                                                    showFullApplyDialog = true
+                                                },
                                                 onSelectHarmony = viewModel::setHarmonyMode,
                                                 onSelectCustomAccent = viewModel::setSeedColor,
                                                 modifier = Modifier.weight(1f),
@@ -340,6 +348,7 @@ fun VasanthThemesApp(
                                                 onApplyWallpaper = viewModel::applyCurrentWallpaperToSystem,
                                                 onOpenWallpapersTab = { currentTab = AppTab.WALLPAPERS },
                                                 onOpenPalettesView = { showPalettesSubView = true },
+                                                onOpenFullApply = { showFullApplyDialog = true },
                                                 onLoadAppsForPinning = viewModel::loadLaunchableApps,
                                                 onPinAppShortcut = viewModel::pinThemedShortcut,
                                                 modifier = Modifier.weight(1f),
@@ -371,6 +380,11 @@ fun VasanthThemesApp(
                                     },
                                     onToggleSound = viewModel::setFingerprintSoundEnabled,
                                     onPlaySound = viewModel::playActiveFingerprintSound,
+                                    onToggleShowOnWallpaper = viewModel::setShowFingerprintOnWallpaper,
+                                    onFingerprintYChange = viewModel::setFingerprintYFraction,
+                                    onShowMessage = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    },
                                 )
                                 AppTab.APPLY -> ApplyScreen(
                                     uiState = uiState,
@@ -380,6 +394,7 @@ fun VasanthThemesApp(
                                     onLoadAppsForPinning = viewModel::loadLaunchableApps,
                                     onPinAppShortcut = viewModel::pinThemedShortcut,
                                     onOpenUpdatesDialog = { showUpdatesDialog = true },
+                                    onOpenFullApply = { showFullApplyDialog = true },
                                     onShowMessage = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
@@ -402,6 +417,10 @@ fun VasanthThemesApp(
                                         viewModel.loadSavedTheme(saved)
                                         currentTab = AppTab.STUDIO
                                         showPalettesSubView = false
+                                    },
+                                    onApplyUserTheme = { saved ->
+                                        viewModel.loadSavedTheme(saved)
+                                        showFullApplyDialog = true
                                     },
                                     onDeleteTheme = viewModel::deleteTheme,
                                     onShowMessage = { msg ->
@@ -429,6 +448,34 @@ fun VasanthThemesApp(
                     onToggleWifiOnly = viewModel::setWifiOnlyUpdates,
                     onToggleAutoCatalog = viewModel::setAutoRefreshCatalog,
                     onDismiss = { showUpdatesDialog = false },
+                )
+            }
+
+            if (showFullApplyDialog) {
+                FullThemeApplyDialog(
+                    theme = uiState.activeTheme,
+                    showFingerprintOnWallpaper = uiState.showFingerprintOnWallpaper,
+                    fingerprintYFraction = uiState.fingerprintYFraction,
+                    isApplyingWallpaper = uiState.isApplyingWallpaper,
+                    onToggleFingerprintOnWallpaper = viewModel::setShowFingerprintOnWallpaper,
+                    onFingerprintYChange = viewModel::setFingerprintYFraction,
+                    onApplyStaticWallpaper = viewModel::applyCurrentWallpaperToSystem,
+                    onOpenPinIconsDialog = { showGlobalPinDialog = true },
+                    onShowMessage = { msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    },
+                    onDismiss = { showFullApplyDialog = false },
+                )
+            }
+
+            if (showGlobalPinDialog) {
+                ShortcutPinDialog(
+                    theme = uiState.activeTheme,
+                    apps = uiState.launchableApps,
+                    isLoading = uiState.isLoadingApps,
+                    onLoadApps = viewModel::loadLaunchableApps,
+                    onPinApp = viewModel::pinThemedShortcut,
+                    onDismiss = { showGlobalPinDialog = false },
                 )
             }
         }
